@@ -15,8 +15,10 @@ import {
   type Fetch,
   patchFromJson,
   patchPool,
+  placeFromText,
   poolFromText,
   putDecklist,
+  putPlace,
   putPool,
   tree,
   typeAt,
@@ -115,11 +117,11 @@ export function createApp(token: () => Promise<string | null>, labAccess?: LabAc
       // Text is a decklist or a list pool: what is there says which, and
       // `?type=decklist` where nothing is yet.
       const asked = c.req.query("type");
-      if (asked !== undefined && asked !== "decklist" && asked !== "list pool") {
-        throw new LabApiError('Text is a decklist or a list pool: `?type=decklist` or `?type=list pool`.', 400);
+      if (asked !== undefined && asked !== "decklist" && asked !== "list pool" && asked !== "place") {
+        throw new LabApiError("Text is a decklist, a list pool or a place: `?type=decklist`, `list pool` or `place`.", 400);
       }
       const type = asked ?? (await typeAt(sql, names)) ?? "list pool";
-      body = type === "decklist" ? decklistFromText(text) : poolFromText(text);
+      body = type === "decklist" ? decklistFromText(text) : type === "place" ? placeFromText(text) : poolFromText(text);
     } else {
       let json: unknown;
       try {
@@ -130,7 +132,11 @@ export function createApp(token: () => Promise<string | null>, labAccess?: LabAc
       body = bodyFromJson(json);
     }
     const result =
-      body.type === "decklist" ? await putDecklist(sql, cards, names, body, { fetch }) : await putPool(sql, cards, names, body, { fetch });
+      body.type === "decklist"
+        ? await putDecklist(sql, cards, names, body, { fetch })
+        : body.type === "place"
+          ? await putPlace(sql, cards, names, body, { fetch })
+          : await putPool(sql, cards, names, body, { fetch });
     labAccess?.onWrite?.();
     return c.json(result, result.created ? 201 : 200);
   });

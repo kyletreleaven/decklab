@@ -201,7 +201,13 @@ export interface DecklistBody {
   zones: Partial<Record<DeckZone, CountLine[]>>;
 }
 
-export type PutBody = PoolBody | DecklistBody;
+/** A place as a `PUT` makes one: its copies. Only ever a new place. */
+export interface PlaceBody {
+  type: "place";
+  cards: CountLine[];
+}
+
+export type PutBody = PoolBody | DecklistBody | PlaceBody;
 
 /** Fetching what the card store has never had: the app's channel. Absent, nothing is fetched. */
 export type Fetch = LabWriteOptions["fetchMissing"];
@@ -275,6 +281,11 @@ export function bodyFromJson(json: unknown): PutBody {
     if (!Array.isArray(o.cards)) return bad("A list pool needs `cards`, an array.");
     return { type: "list pool", cards: o.cards.map((raw, i) => bucketFromJson(raw, `cards[${i}]`).bucket) };
   }
+  if (o.type === "place") {
+    only(["type", "cards"]);
+    if (!Array.isArray(o.cards)) return bad("A place needs `cards`, an array.");
+    return { type: "place", cards: o.cards.map((raw, i) => countLineFromJson(raw, `cards[${i}]`)) };
+  }
   if (o.type === "decklist") {
     only(["type", "format", "zones"]);
     if (o.format !== undefined && typeof o.format !== "string") bad("`format` must be a string.");
@@ -283,17 +294,19 @@ export function bodyFromJson(json: unknown): PutBody {
     for (const [zone, lines] of Object.entries(o.zones)) {
       if (!(DECK_ZONES as readonly string[]).includes(zone)) bad(`zones: unknown zone \`${zone}\` — ${DECK_ZONES.join(", ")}.`);
       if (!Array.isArray(lines)) bad(`zones.${zone} must be an array.`);
-      zones[zone as DeckZone] = (lines as unknown[]).map((raw, i) => {
-        const where = `zones.${zone}[${i}]`;
-        const { bucket, m } = bucketFromJson(raw, where, ["qty"]);
-        const qty = m.qty ?? 1;
-        if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 1) bad(`${where}.qty must be a whole number of at least 1.`);
-        return { bucket, qty: qty as number };
-      });
+      zones[zone as DeckZone] = (lines as unknown[]).map((raw, i) => countLineFromJson(raw, `zones.${zone}[${i}]`));
     }
     return { type: "decklist", ...(o.format !== undefined && { format: o.format as string }), zones };
   }
-  return bad('`type` must be "list pool", "query pool" or "decklist".');
+  return bad('`type` must be "list pool", "query pool", "decklist" or "place".');
+}
+
+/** A card line with its count, `qty` defaulting to 1. */
+function countLineFromJson(raw: unknown, where: string): CountLine {
+  const { bucket, m } = bucketFromJson(raw, where, ["qty"]);
+  const qty = m.qty ?? 1;
+  if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 1) bad(`${where}.qty must be a whole number of at least 1.`);
+  return { bucket, qty: qty as number };
 }
 
 /**
@@ -328,6 +341,11 @@ function parsed(text: string) {
  */
 export function poolFromText(text: string): Extract<PoolBody, { type: "list pool" }> {
   return { type: "list pool", cards: parsed(text).lines.map(textBucket) };
+}
+
+/** A place from a decklist: its counts are copies, so they are kept. */
+export function placeFromText(text: string): PlaceBody {
+  return { type: "place", cards: parsed(text).lines.map((l) => ({ bucket: textBucket(l), qty: l.quantity })) };
 }
 
 /**
@@ -483,6 +501,39 @@ export async function putPool(
   await replaceRows(lab, "pool_members", id, wanted, at);
   const [{ n }] = await lab.select<{ n: number }>("SELECT COUNT(*) AS n FROM pool_members WHERE asset_id = $1", [id]);
   return { created, members: n };
+}
+
+/**
+ * Make a place at `names` holding `body`'s copies, and folders above it
+ * where missing. Only a new one: a place is a record of copies that exist,
+ * so one already there is never replaced (`409`) — nor is anything else at
+ * the path. Every card is settled before the first write.
+ */
+export async function putPlace(
+  lab: Sql,
+  cards: Sql,
+  names: string[],
+  body: PlaceBody,
+  { fetch, at = new Date().toISOString() }: { fetch?: Fetch; at?: string } = {},
+): Promise<{ created: true; copies: number }> {
+  checkNames(names, "A place");
+  const existing = await nodeAt(lab, names);
+  if (existing) {
+    throw new LabApiError(
+      `${formatPath(names)} is already a ${existing.type}. PUT makes a new place only, never replacing one's copies.`,
+      409,
+    );
+  }
+  const resolve = await resolveForApi(body.cards.map((l) => l.bucket), cards, fetch ?? null).catch(refuse);
+  const wanted = new Map<string, Row>();
+  for (const l of body.cards) {
+    const s = resolve(l.bucket);
+    const prior = wanted.get(rowKey(s));
+    wanted.set(rowKey(s), { ...s, qty: (prior?.qty ?? 0) + l.qty });
+  }
+  const { id } = await ensure(lab, names, "place", (parent, name) => createAsset(lab, parent, "place", { name, at }), at);
+  await replaceRows(lab, "lines", id, wanted, at);
+  return { created: true, copies: body.cards.reduce((n, l) => n + l.qty, 0) };
 }
 
 /** A `PATCH`: changes to an asset that exists, never its replacement. */

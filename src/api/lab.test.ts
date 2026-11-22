@@ -168,6 +168,37 @@ describe("agent API, lab routes", () => {
     expect(db.prepare("SELECT oracle_id FROM pool_members").all()).toEqual([{ oracle_id: "sol" }]);
   });
 
+  it("puts a new place with its copies, from JSON or text", async () => {
+    const res = await put("/lab/assets/Binders/New", JSON.stringify({ type: "place", cards: [{ card: "Sol Ring", qty: 2 }, { card: "Lightning Bolt" }, { card: "Sol Ring" }] }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ created: true, copies: 4 });
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    const held = await (await app.request("/lab/collections/Binders/New", { headers: auth })).json();
+    expect(held.cards.map((l: { card: string; qty: number }) => [l.card, l.qty])).toEqual([
+      ["Lightning Bolt", 1],
+      ["Sol Ring", 3],
+    ]);
+
+    const text = await put("/lab/assets/Boxes/Old?type=place", "2 Lightning Bolt (M10) 146\nSol Ring", "text/plain");
+    expect(await text.json()).toEqual({ created: true, copies: 3 });
+  });
+
+  it("never replaces a place, or makes one where anything is", async () => {
+    const refused = async (res: Response, status: number, why: RegExp) => {
+      expect(res.status).toBe(status);
+      expect((await res.json()).error).toMatch(why);
+    };
+    const place = JSON.stringify({ type: "place", cards: [{ card: "Sol Ring" }] });
+    await refused(await put("/lab/assets/Binders/Red", place), 409, /is already a place. PUT makes a new place only/);
+    await refused(await put("/lab/assets/Binders/Red", "1 Sol Ring", "text/plain"), 409, /is already a place/);
+    await refused(await put("/lab/assets/Binders", place), 409, /is already a folder/);
+    await refused(await put("/lab/assets/Binders/New", JSON.stringify({ type: "place", cards: [{ card: "Sol Ring", qty: 0 }] })), 400, /qty must be a whole number/);
+    await refused(await put("/lab/assets/Binders/New", JSON.stringify({ type: "place", cards: [{ card: "No Such Card" }] })), 400, /No Such Card/);
+    expect(db.prepare("SELECT oracle_id, qty FROM lines").all()).toEqual([{ oracle_id: "bolt", qty: 2 }]);
+    expect((await app.request("/lab/assets/Binders/New", { headers: auth })).status).toBe(404);
+    expect(onWrite).not.toHaveBeenCalled();
+  });
+
   it("replaces a big pool in chunks: hundreds in, hundreds out", async () => {
     const insert = cards.prepare(
       `INSERT INTO cards (id, oracle_id, name, set_code, set_name, collector_number, released_at, rarity, layout, data, cached_at)
@@ -332,7 +363,7 @@ describe("agent API, lab routes", () => {
       expect((await res.json()).error).toMatch(why);
     };
     await refused(await put("/lab/assets/Binders/Red", JSON.stringify({ type: "list pool", cards: [] })), 409, /is a place/);
-    await refused(await put("/lab/assets/P", JSON.stringify({ type: "place", cards: [] })), 400, /"list pool", "query pool" or "decklist"/);
+    await refused(await put("/lab/assets/P", JSON.stringify({ type: "sum", cards: [] })), 400, /"list pool", "query pool", "decklist" or "place"/);
     await refused(await put("/lab/assets/P", JSON.stringify({ type: "list pool", cards: [{ name: "Sol Ring" }] })), 400, /unknown key `name`/);
     await refused(await put("/lab/assets/P", "{"), 400, /not JSON/);
     // A card the store has never had is named, and never fetched.

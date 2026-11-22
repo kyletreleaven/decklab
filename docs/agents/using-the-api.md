@@ -38,7 +38,7 @@ cards, no counts); `query pool` (a saved search); `decklist`, `deck`,
 | `GET /lab/assets/<path>` | one asset, with its cards |
 | `GET /lab/assets/<path>` + `Accept: text/plain` | a decklist as text |
 | `GET /lab/collections/<path>` | what a collection (place, sum, deck) holds: `{ card, oracle, qty }` per card; `?cards=Sol%20Ring&cards=…` for only those, `?by_place=true` to add `places: [{ path, qty }]` |
-| `PUT /lab/assets/<path>` | create or replace a **pool** or a **decklist** |
+| `PUT /lab/assets/<path>` | create or replace a **pool** or a **decklist**; create a **place** |
 | `PATCH /lab/assets/<path>` | add cards to a **list pool**, keeping what is there |
 | `DELETE /lab/assets/<path>` | delete an asset and everything below it |
 
@@ -90,6 +90,18 @@ exactly as it is, so sending the same patch twice is safe. The pool must
 exist (`404` if not; `PUT` makes one), and only a list pool takes one
 (`409` otherwise). Or send the cards as text (`Content-Type: text/plain`),
 one per line, as for a `PUT`. Answers `200 {"added": n, "members": n}`.
+
+**Making a place** for copies not yet anywhere — a new one only; a place
+already at the path, or anything else, is refused (`409`):
+
+```bash
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" \
+  --data-binary $'2 Sol Ring\n1 Arcane Signet' \
+  "http://127.0.0.1:47474/lab/assets/Binders/New?type=place"
+```
+
+Answers `201 {"created": true, "copies": n}`. Or JSON:
+`{"type": "place", "cards": [{"card": "Sol Ring", "qty": 2}]}`.
 
 **Writing a decklist** — as text, with zone headings:
 

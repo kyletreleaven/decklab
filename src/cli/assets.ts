@@ -14,7 +14,8 @@ export const ASSETS_USAGE = `  assets tree                     every asset: its 
                                   for a .txt file or --text (a decklist), else JSON
   assets put <path> <file>        create or replace from a file: .txt is a decklist
                                   or list pool (what is there says which; --type
-                                  for a new one), .json any body the API takes
+                                  for a new one), .json any body the API takes.
+                                  --type place makes a new place, never replacing one
   assets patch <path> <file>      change what is there, never replace it: add to a
                                   list pool the cards of a .txt, or a .json patch,
                                   {"add": [cards]}

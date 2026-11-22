@@ -99,6 +99,14 @@ describe("decklab assets, against the API itself", () => {
     await expect(assets("patch", ["/Pools/ramp", "more.toml"], {}, io)).rejects.toThrow(/takes a .txt or a .json file/);
   });
 
+  it("makes a new place from a .txt with --type place, and refuses one already there", async () => {
+    files.set("box.txt", "2 Sol Ring\nLightning Bolt\n");
+    await assets("put", ["/Binders/Box", "box.txt"], { type: "place" }, io);
+    await assets("held", ["/Binders/Box", "box.txt"], {}, io);
+    expect(files.get("box.txt")).toBe("1 Lightning Bolt\n2 Sol Ring\n");
+    await expect(assets("put", ["/Binders/Red", "box.txt"], { type: "place" }, io)).rejects.toThrow(/409: \/Binders\/Red is already a place/);
+  });
+
   it("reads what a collection holds, as a decklist or as JSON with places", async () => {
     await assets("held", ["/Binders/Red", "red.txt"], {}, io);
     expect(files.get("red.txt")).toBe("2 Lightning Bolt\n");

@@ -60,8 +60,9 @@ No `load`. The lab is loaded at launch by the app itself ([`lab.md`](lab.md)
     JSON otherwise.
   - `put <path> <file>`: create or replace from a `.txt` file — a decklist
     or list pool, as what is at the path says; `--type decklist` for a new
-    decklist — or a `.json` file, any body the API takes. A decklist is
-    replaced zone by zone, the zones the file names.
+    decklist, `--type place` for a new place, its counts copies — or a
+    `.json` file, any body the API takes. A decklist is replaced zone by
+    zone, the zones the file names; a place is never replaced.
   - `patch <path> <file>`: change what is there, never replace it — so far,
     add to a list pool the cards of a `.txt` file (one a line, as for `put`)
     or a `.json` patch, `{"add": [cards]}`. A card already a member is left

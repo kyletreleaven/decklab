@@ -246,7 +246,7 @@ field it includes.
 | `GET /lab/assets/<path>` | one asset, as the library file's object |
 | `GET /lab/assets/<path>` with `Accept: text/plain` | a decklist as text, zone by zone, the way `PUT` takes it |
 | `GET /lab/collections/<path>` | what a place, sum or deck holds: each card and its count; `?cards=` (repeated) narrows it, `?by_place=true` says where. Anything else at the path is a `400` |
-| `PUT /lab/assets/<path>` | create or replace a **pool** — a list pool's members (`cards`), a query pool's `query` and `filters` — or a **decklist**, zone by zone. Missing folders above it are made. A different type at the path is refused (409) |
+| `PUT /lab/assets/<path>` | create or replace a **pool** — a list pool's members (`cards`), a query pool's `query` and `filters` — or a **decklist**, zone by zone; or create a **place** with its copies, never replacing one (see [*A new place*](#a-new-place)). Missing folders above it are made. A different type at the path is refused (409) |
 | `PATCH /lab/assets/<path>` | change what is there, never replace it: `{ "add": [cards] }` adds to a list pool. See [*PATCH*](#patch) |
 | `DELETE /lab/assets/<path>` | delete an asset and what is below it, as the tree does: refused (409) while something outside pins it, and where copies are recorded below it — those are the user's to drop |
 
@@ -282,12 +282,25 @@ for a replaced one; a `DELETE`, `204`. A refusal is `{ "error": … }`, with
 `400` for a bad body or a card no one knows, `409` for another type at the
 path or something in the way, `503` when Scryfall did not answer.
 
+### A new place
+
+`PUT` with `{ "type": "place", "cards": [{ "card": "Sol Ring", "qty": 2 }] }`,
+each line a card's keys plus `qty` (default 1), or text with `?type=place`,
+whose counts are copies. Answers `201 {"created": true, "copies": n}`.
+
+**Only ever a new place:** anything at the path, a place included, is `409`.
+A place is a record of copies that exist, and a replace would drop every copy
+the body leaves out — the read-merge-replace race of a pool, but losing
+cards rather than wishes. Changing a place that exists waits on `PATCH`'s
+`atLeast` and `atMost`.
+
 ### PATCH
 
 **Prevents:** a merge done as read, merge, `PUT`. Between the read and the
 write the user's edits are lost, and the client must send back every line it
 did not mean to change exactly as stored — a text round trip turns a
-suggested printing into a pinned one. And a place has no `PUT` at all.
+suggested printing into a pinned one. And a place cannot be `PUT` over at
+all.
 
 A separate verb rather than `PUT ?merge=`: a dropped flag would turn a merge
 into a replace. The body names its operations, so more are a key each, never

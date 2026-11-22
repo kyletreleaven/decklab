@@ -141,7 +141,8 @@ Early. Design and reasoning in
   JSON: `GET /lab/tree`, `GET /lab/assets/<path>` (a decklist also as
   text), `PUT /lab/assets/<path>` to create or replace a list pool, a
   query pool with its filters, or a decklist zone by zone (JSON, or text
-  with zone headings), `PATCH /lab/assets/<path>` to add to a list pool
+  with zone headings), or to create a place with its copies (never
+  replacing one), `PATCH /lab/assets/<path>` to add to a list pool
   without replacing it (a union, leaving members as they were), and
   `DELETE`, refused while pinned or where copies
   are recorded. A card the store has never had is fetched through the
