@@ -249,3 +249,132 @@ and are refused against All Magic:
 `printing:suggested -art:fic` would then find what *Suggest from set → FIC*
 did not reach. New keys rather than `is:suggested`, since `is:` is
 unsupported locally and means card properties when it lands.
+
+## Considering: `in:` locally
+
+Not built. `in:` is listed as unsupported locally in `compile.ts`.
+
+**The model: a sparse set × card matrix.** `cards` is that matrix — each
+printing is a cell. A cached cell proves itself; an absent cell proves
+nothing unless its **row** (the set) or its **column** (the card) is known
+complete. So completeness lives in two margin tables, and both are needed
+because both axes grow:
+
+| Margin | Says | Grows when | Table |
+| --- | --- | --- | --- |
+| row | every printing in this set is cached | the set gains printings — promos, spoiler season, open sets | per-set stamp, proposed |
+| column | every printing of this card is cached | the card is reprinted in a new set | `oracle_fetches`, exists |
+
+A new set adds a row and lengthens the columns of every card it reprints,
+so it stales column stamps but not old row stamps — hence a TTL on each.
+Which margin to fill is chosen per query, by cost: a row for `in:<set>`
+over a large local set, columns for a small one, columns only for
+`in:<rarity>` and `in:<game>` (properties of cells, not of a row), and
+refusal when neither is cheap. Everything below is a case of this.
+
+**What it means.** Scryfall's `in:lea` finds cards *ever printed* in LEA,
+whatever printing a line holds. It is the card-level form of a printing
+field: `in:<set>` beside `e:`, `in:<rarity>` beside `r:`, `in:<game>` beside
+`game:`. So it is a **card**-level field and does not take the
+`unknownPrinting` wrap: a bucket with no printing can answer it. A card is
+in many `in:` sets at once — every set, rarity and game it was printed in.
+
+**Why the obvious SQL is wrong.** `EXISTS (… x.oracle_id = c.oracle_id AND
+x.set_code = ?)` sees only the printings in the cache, which holds what we
+have met, not every printing. A card would match only if we happened to
+cache its LEA printing — output that looks correct and is not.
+
+**Who answers.** Grain follows the stream, and so does `in:`:
+
+| Searching | Answered by |
+| --- | --- |
+| All Magic, a live pool (a saved All Magic search) | Scryfall, as today; the smart cache below, later |
+| a local set — bucket, collection, literal pool | the card cache, as follows |
+
+### Locally, from the card cache
+
+Two caches, by size of the answer. **The goal is to match Scryfall**, so
+neither invents a rule Scryfall might not share.
+
+- **`in:<set>` — the set's printings.** `printingsInSet()` already walks
+  `e:<set> unique=prints` for *Suggest from set*, keeping the cards in the
+  store but remembering completeness only in memory. Persist a stamp per
+  set, and once LEA is stamped the term is `c.oracle_id IN (SELECT
+  oracle_id FROM cards WHERE set_code = 'lea')` — two-valued, so `-in:lea`
+  is safe and it composes in any local expression. One cache, two uses.
+  `e:` and `in:` share Scryfall's default flags, so the walk's cards should
+  be exactly Scryfall's `in:` members; the contract test checks it.
+  **Open sets are refused locally**: anything over `SET_PAGES_AT_MOST`
+  (The List, Secret Lair) gets a structured error, as `game:arena` does,
+  and stays Scryfall's to answer through All Magic or a live pool.
+**First cut: `in:<set>` only.** `in:<rarity>`, `in:<game>` and
+`in:<language>` are refused locally with a structured error, as `game:arena`
+is, and stay Scryfall's through All Magic. The compiler must still
+*recognise* those values, so `in:rare` is refused by name rather than looked
+up as a set code. The design for later:
+
+- **`in:<rarity>`, `in:<game>` — the card's print run.** These lists are
+  far too big to cache (`in:rare` is tens of thousands of cards). Answer
+  from the card's side instead: a stamped print run (`oracle_fetches`)
+  answers every rarity and game for that card at once, from `rarity` and
+  `games` in the `data` JSON. Cost is bounded by the local set being
+  searched, not by Magic. Until a card's run is stamped, answer from the
+  printings already known and refine as runs arrive, as a checklist's
+  price does (`ensurePrintRuns`, "≤" until done). A known rare printing
+  proves `in:rare`; only a miss is provisional. `-in:rare` is the costly
+  direction: proving *never* needs every passing card's full run. Extras
+  and variations should not change a card's rarities or games; a contract
+  test on a sample confirms it.
+
+**Staleness.** A set's members change only when that set gains printings —
+promos, spoiler season (the open sets are refused anyway). On expiry (a
+week, like print runs), fetch **page 1** of `e:<set>` and compare
+`total_cards` with the cached printing count: equal re-stamps, different
+refills. One request, and it measures
+exactly what is cached, so `/sets` is still never fetched. **If Scryfall
+cannot be reached** — offline, or paused on a 429 — keep the old stamp and
+keep answering; retry on the next use, never block the query.
+
+**Contract test**, one small set: the distinct cards of `e:<set>` equal
+Scryfall's `in:<set>`, and page-1 `total_cards` equals the walk's length.
+Run once, with `-t`, requests counted first.
+
+**Trigger: using `in:<set>` fetches its row.** Search runs on every
+keystroke, so `in:l`, `in:le` must not each fetch:
+
+- fetch after typing settles, not per keystroke;
+- remember a 404 as *no such set* for the session — a typo costs one
+  request, once;
+- an open set costs one request: `printingsInSet` refuses after page 1, and
+  that refusal is remembered too.
+
+While the row is filling, the term answers from the printings already
+cached, and refines when the stamp lands.
+
+**Recognised values.** Rarities, games and languages are finite lists, so
+the compiler matches them by name and refuses them; anything else is a set
+code. Language codes are set-code-shaped, so the one-off contract run should
+check them against Scryfall's set codes for collisions — and, while it is
+there, whether `in:` accepts one-letter rarities.
+
+### Later: a smart cache for Scryfall-backed searches
+
+The `in:<set>` list is one case of something general: a small search **Q**
+whose complete results are cached. Any expression that **implies Q** —
+every card it matches is in Q — equals *Q and itself*, so it can be served
+locally from Q's results, provided the rest compiles locally. It need not be
+written as *Q and X*: `(in:lea t:goblin) or (in:lea t:elf)` factors to
+`in:lea (t:goblin or t:elf)`.
+
+- **Implication, practically:** distribute to an OR of AND-groups; every
+  group must contain Q, or a term known to imply it (`e:lea` ⇒ `in:lea`).
+  Negation never helps: `-in:lea` cannot come from Q's results.
+- **A live pool can be a Q**, if small enough: `:ramp t:creature` served
+  from the cached members of `:ramp`.
+- **"Small enough"** is a page budget, chosen by counting requests on real
+  searches.
+- **This reverses a rule:** [`card-fetching.md`](card-fetching.md) says
+  search results are never served from the store, because results move.
+  Each Q needs the same stamp and `total_cards` check as a set.
+
+Build `in:<set>` first; generalise once it has proven itself.
