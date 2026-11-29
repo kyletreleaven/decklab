@@ -1,6 +1,6 @@
 import { CardRow, execute, newId, now, rowToCard, select } from "./db";
 import { colorQueryFragment, type CardFilter } from "./filters";
-import { compileQuery } from "./query";
+import { compileQuery, inSetCodes } from "./query";
 import { orderBySql, type SortKey } from "./sort";
 
 /**
@@ -166,6 +166,14 @@ export async function collectionItems(
   // is not involved for a local collection.
   const query = filter.query?.trim();
   if (query) {
+    // `in:<set>` fetches its set first, so it answers complete. Imported here
+    // rather than at the top: `assets.ts` reaches this module from the CLI,
+    // which must not load Tauri's HTTP plugin.
+    if (inSetCodes(query).length) {
+      const { fillInSets } = await import("./scryfall");
+      const [refused] = await fillInSets(query);
+      if (refused) throw new QueryError(refused.message, 0);
+    }
     const compiled = compileQuery(query, { alias: "c", paramOffset: params.length });
     if (compiled.error) {
       throw new QueryError(compiled.error.message, compiled.error.at);

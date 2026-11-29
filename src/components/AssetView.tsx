@@ -36,7 +36,7 @@ import { CATEGORY_ORDER, categoryOf } from "../lib/deckstats";
 import { CardImage } from "./CardImage";
 import { PullSheet } from "./PullSheet";
 import { plainestPrintings } from "../lib/printings";
-import { ensurePrintRuns, printingsInSet } from "../lib/scryfall";
+import { ensurePrintRuns, fillInSets, printingsInSet } from "../lib/scryfall";
 import { minimumPrice, storedPricing, type AskedLine, type MinimumPrice } from "../lib/price";
 import { LAB_CHANGED } from "../api/bridge";
 import { massEntry, type AskedPattern } from "../lib/massEntry";
@@ -482,6 +482,10 @@ export function AssetView({
     (async (): Promise<Section[]> => {
       const lab = { select, execute };
       const store = await cardStore();
+      // `in:<set>` fetches its set first, so it answers complete. A typo is
+      // one request, once: the refusal is remembered.
+      const [refused] = await fillInSets(query);
+      if (refused) throw new QueryError(refused.message, 0);
       setList(node.type === "deck" ? await deckList(lab, node.id) : null);
       if (
         node.type === "place" ||

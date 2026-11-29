@@ -38,6 +38,12 @@ pub fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/cache/003_rate_limits.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "set fetches",
+            sql: include_str!("../migrations/cache/004_set_fetches.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

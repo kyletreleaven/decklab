@@ -106,6 +106,7 @@ out*).
 | `a:` | raw payload | printing | `json_extract(data, '$.artist')` |
 | `ft:` | raw payload | printing | `json_extract(data, '$.flavor_text')` |
 | `game:` | `digital` | printing | `game:paper` only — the column cannot tell Arena from MTGO, so the rest raise rather than guess |
+| `in:` | `oracle_id IN` the set's `set_code` rows | card | `in:<set>` only; rarity, game and language values refused by name. See *Considering: `in:` locally* |
 | `is:` | — | — | **unsupported in v1**; structured error naming the term. Each `is:` will need its level when it lands |
 
 ### Colour operators
@@ -252,7 +253,7 @@ unsupported locally and means card properties when it lands.
 
 ## Considering: `in:` locally
 
-Not built. `in:` is listed as unsupported locally in `compile.ts`.
+`in:<set>` is built (see *Trigger* below); the rest is design.
 
 **The model: a sparse set × card matrix.** `cards` is that matrix — each
 printing is a cell. A cached cell proves itself; an absent cell proves
@@ -342,20 +343,26 @@ Run once, with `-t`, requests counted first.
 **Trigger: using `in:<set>` fetches its row.** Search runs on every
 keystroke, so `in:l`, `in:le` must not each fetch:
 
-- fetch after typing settles, not per keystroke;
+- fetch after typing settles, not per keystroke — `PoolPanel` debounces
+  typing; an asset view does not, and leans on the next two;
 - remember a 404 as *no such set* for the session — a typo costs one
   request, once;
 - an open set costs one request: `printingsInSet` refuses after page 1, and
   that refusal is remembered too.
 
-While the row is filling, the term answers from the printings already
-cached, and refines when the stamp lands.
+**Built** (`set_fetches` in the card store, `printingsInSet`, `fillInSets`,
+the `in` branch of `compile.ts`). The query **waits** for the fill rather
+than answering provisionally and refining: a set is at most four pages, once
+ever, so waiting was simpler than a second render. The SQL is the same
+either way — `c.oracle_id IN (SELECT … WHERE set_code = ?)` over stored
+printings — so a fill that fails (offline, 429) answers from what is stored.
+The CLI never fills: it answers from what is stored.
 
 **Recognised values.** Rarities, games and languages are finite lists, so
 the compiler matches them by name and refuses them; anything else is a set
-code. Language codes are set-code-shaped, so the one-off contract run should
-check them against Scryfall's set codes for collisions — and, while it is
-there, whether `in:` accepts one-letter rarities.
+code. Language codes are set-code-shaped, so the contract tests check them
+against Scryfall's set codes for collisions. One-letter rarities need no
+check: a single letter is not set-code-shaped, so it never fetches.
 
 ### Later: a smart cache for Scryfall-backed searches
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileQuery } from "./index";
+import { compileQuery, inSetCodes } from "./index";
 
 describe("compileQuery", () => {
   it("compiles a valid query", () => {
@@ -50,5 +50,21 @@ describe("compileQuery", () => {
     const result = compileQuery("t:creature", { alias: "x", paramOffset: 2 });
     expect(result.sql).toContain("x.type_line");
     expect(result.sql).toContain("$3");
+  });
+});
+
+describe("inSetCodes", () => {
+  it("names each set an in: term asks for, negated or not, once, lower case", () => {
+    expect(inSetCodes("t:goblin (in:LEA or -in:m10) in:lea")).toEqual(["lea", "m10"]);
+  });
+
+  it("names none for rarity, game or language, which are refused instead", () => {
+    expect(inSetCodes("in:rare in:arena in:ja")).toEqual([]);
+  });
+
+  it("names none for half-typed input or a value no set code looks like", () => {
+    expect(inSetCodes("in:lea (t:")).toEqual([]);
+    expect(inSetCodes("in:l")).toEqual([]);
+    expect(inSetCodes("e:lea")).toEqual([]);
   });
 });

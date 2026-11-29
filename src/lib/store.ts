@@ -118,6 +118,47 @@ export async function completePrintings(
   return rows.length ? rows : null;
 }
 
+/** A set's completeness stamp, at any age: `fresh` says whether it is within the TTL. */
+export interface SetStamp {
+  fetchedAt: string;
+  printings: number;
+  fresh: boolean;
+}
+
+export async function setStamp(sql: Sql, setCode: string, now: number): Promise<SetStamp | null> {
+  const rows = await sql.select<{ fetched_at: string; printings: number }>(
+    "SELECT fetched_at, printings FROM set_fetches WHERE set_code = $1",
+    [setCode.toLowerCase()],
+  );
+  const row = rows[0];
+  return row ? { fetchedAt: row.fetched_at, printings: row.printings, fresh: row.fetched_at >= cutoff(now) } : null;
+}
+
+/** Stamp a set complete. Only after its printings are stored. */
+export async function markSetFetched(sql: Sql, setCode: string, printings: number, at: string): Promise<void> {
+  await sql.execute(
+    `INSERT INTO set_fetches (set_code, fetched_at, printings)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (set_code) DO UPDATE SET fetched_at = excluded.fetched_at, printings = excluded.printings`,
+    [setCode.toLowerCase(), at, printings],
+  );
+}
+
+/**
+ * Every stored printing in a set, however old: English first, so a pick that
+ * keeps the first of equals keeps what the walk would have returned, then in
+ * collector-number order.
+ */
+export async function storedSet(sql: Sql, setCode: string): Promise<Stamped[]> {
+  const rows = await sql.select<CardRow>(
+    `SELECT * FROM cards WHERE set_code = $1
+      ORDER BY COALESCE(json_extract(data, '$.lang'), 'en') = 'en' DESC,
+               CAST(collector_number AS INTEGER), collector_number, id`,
+    [setCode.toLowerCase()],
+  );
+  return rows.map(stamped);
+}
+
 /** Stamp a print run complete. Only after its cards are stored. */
 export async function markPrintingsFetched(sql: Sql, oracleId: string, at: string): Promise<void> {
   await sql.execute(

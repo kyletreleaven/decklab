@@ -105,9 +105,27 @@ const SET_FIELDS = new Set(["s", "set", "e", "edition"]);
 const UNSUPPORTED: Record<string, string> = {
   is: "`is:` is not supported in local collections yet",
   has: "`has:` is not supported in local collections yet",
-  in: "`in:` is not supported in local collections yet",
   new: "`new:` is not supported in local collections yet",
 };
+
+/**
+ * `in:` values that are not set codes. Finite lists, matched by name and
+ * refused locally for now; anything else is a set code
+ * (docs/query-language.md → *Considering: `in:` locally*).
+ */
+const IN_RARITIES = new Set(["common", "uncommon", "rare", "mythic", "special", "bonus"]);
+const IN_GAMES = new Set(["paper", "arena", "mtgo", "astral", "sega"]);
+const IN_LANGUAGES = new Set([
+  "en", "es", "fr", "de", "it", "pt", "ja", "ko", "ru", "zhs", "zht",
+  "he", "la", "grc", "ar", "sa", "ph", "qya",
+]);
+
+/** Why an `in:` value is refused locally, or null when it names a set. */
+export function inRefusal(value: string): string | null {
+  const v = value.trim().toLowerCase();
+  const what = IN_RARITIES.has(v) ? "rarity" : IN_GAMES.has(v) ? "game" : IN_LANGUAGES.has(v) ? "language" : null;
+  return what && `\`in:\` by ${what} is not supported in local collections yet — only \`in:<set>\``;
+}
 
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -350,6 +368,20 @@ export function compile(
       return op === "!="
         ? `${col("set_code")} <> ${p(v)}`
         : `${col("set_code")} = ${p(v)}`;
+    }
+
+    if (key === "in") {
+      // Ever printed in the set, whatever printing the row holds: a card-level
+      // term, so not in PRINTING_LEVEL. Answered from the set's stored
+      // printings; complete once `printingsInSet` has stamped the set, and from
+      // what is known until then (docs/query-language.md → *`in:` locally*).
+      const refusal = inRefusal(value);
+      if (refusal) throw new CompileError(refusal, at, `${field}${op}${value}`);
+      if (op !== ":" && op !== "=" && op !== "!=") {
+        throw new CompileError(`'${op}' cannot be used on in`, at, value);
+      }
+      const members = `SELECT s.oracle_id FROM cards s WHERE s.set_code = ${p(value.trim().toLowerCase())}`;
+      return `${col("oracle_id")} ${op === "!=" ? "NOT IN" : "IN"} (${members})`;
     }
 
     if (key === "game") {

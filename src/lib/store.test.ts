@@ -8,13 +8,17 @@ import {
   freshBySetNumber,
   freshDefaults,
   markPrintingsFetched,
+  markSetFetched,
   recordDefaults,
   setNumberKey,
+  setStamp,
   storeCards,
+  storedSet,
   TTL_MS,
 } from "./store";
 import type { Sql } from "./sql";
 import { sqlOver } from "./sqlOver";
+import { compileQuery } from "./query";
 import type { Card } from "./types";
 
 const MIGRATIONS = join(__dirname, "../../src-tauri/migrations");
@@ -61,7 +65,7 @@ let store: Sql;
 
 beforeEach(() => {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(join(MIGRATIONS, "cache/001_store.sql"), "utf8"));
+  for (const name of ["cache/001_store.sql", "cache/004_set_fetches.sql"]) db.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
   store = sqlOver(db);
 });
 
@@ -109,6 +113,49 @@ describe("the card store", () => {
     await markPrintingsFetched(store, "o", FRESH);
     const rows = await completePrintings(store, "o", NOW);
     expect(rows?.map((r) => r.card.id)).toEqual(["p2", "p1"]);
+  });
+});
+
+describe("set stamps", () => {
+  it("keeps a stamp at any age, saying whether it is fresh, keyed in any case", async () => {
+    expect(await setStamp(store, "lea", NOW)).toBeNull();
+
+    await markSetFetched(store, "LEA", 295, STALE);
+    expect(await setStamp(store, "lea", NOW)).toEqual({ fetchedAt: STALE, printings: 295, fresh: false });
+
+    await markSetFetched(store, "lea", 296, FRESH);
+    expect(await setStamp(store, "Lea", NOW)).toEqual({ fetchedAt: FRESH, printings: 296, fresh: true });
+  });
+
+  it("serves a set's printings English first, then by collector number", async () => {
+    await storeCards(
+      store,
+      [
+        card("10", { setCode: "lea", collectorNumber: "10" }),
+        card("2ja", { setCode: "lea", collectorNumber: "2", lang: "ja" }),
+        card("2", { setCode: "lea", collectorNumber: "2" }),
+        card("x", { setCode: "leb", collectorNumber: "1" }),
+      ],
+      STALE,
+    );
+    const rows = await storedSet(store, "LEA");
+    expect(rows.map((r) => r.card.id)).toEqual(["2", "10", "2ja"]);
+  });
+
+  it("answers in: from the stored printings of the set", async () => {
+    await storeCards(
+      store,
+      [
+        card("a1", { oracleId: "a", setCode: "lea" }),
+        card("a2", { oracleId: "a", setCode: "m10" }),
+        card("b1", { oracleId: "b", setCode: "m10" }),
+      ],
+      FRESH,
+    );
+    const { sql, params } = compileQuery("in:lea", { alias: "c" });
+    const rows = await store.select<{ id: string }>(`SELECT c.id FROM cards c WHERE ${sql} ORDER BY c.id`, params);
+    // Every printing of a card printed in LEA, and nothing else.
+    expect(rows.map((r) => r.id)).toEqual(["a1", "a2"]);
   });
 });
 

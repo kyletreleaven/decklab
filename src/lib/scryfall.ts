@@ -11,13 +11,17 @@ import {
   freshBySetNumber,
   freshDefaults,
   markPrintingsFetched,
+  markSetFetched,
   nameKey,
   recordDefaults,
   setNumberKey,
+  setStamp,
   storeCards,
   storedPrintings as storedRun,
+  storedSet,
   TTL_MS,
 } from "./store";
+import { inSetCodes, SET_CODE } from "./query";
 
 /** Tauri's HTTP plugin, on the shared queue. */
 const request_ = scheduledFetch(fetch);
@@ -527,41 +531,116 @@ export interface ResolveResult {
 }
 
 /**
- * Every printing in a set, for *Suggest from set…*: one search, a page of
- * 175 a request, on the background lane so pages queue rather than evict one
- * another. A set of more than `SET_PAGES_AT_MOST` pages — The List, Secret
- * Lair — is refused after its first page, so one click is never a burst.
- * Kept in the store as any search is, and in memory for the session.
+ * Every printing in a set: the row margin of the set × card matrix
+ * (docs/query-language.md → *Considering: `in:` locally*). For *Suggest from
+ * set…*, and to make `in:<set>` complete.
+ *
+ * One search, a page of 175 a request, on the background lane so pages queue
+ * rather than evict one another. A set of more than `SET_PAGES_AT_MOST` pages
+ * — The List, Secret Lair — is refused after its first page, so one click is
+ * never a burst. Stamped in the store once every page is kept, so a fresh
+ * stamp is answered with no request. A stale one costs page 1: the same
+ * `total_cards` re-stamps, a different one walks again. If Scryfall cannot be
+ * reached, the old stamp stands and the stored printings answer.
+ *
+ * One walk per set a session, however many ask at once. A refusal Scryfall
+ * gave — no such set, too many printings — stands for the session too, so a
+ * typo costs one request; anything else is tried again next time.
  */
 export const SET_PAGES_AT_MOST = 4;
-const setMemo = new Map<string, Card[]>();
+const setMemo = new Map<string, Promise<Card[]>>();
 
-export async function printingsInSet(set: string): Promise<Card[]> {
+export function printingsInSet(set: string): Promise<Card[]> {
   const code = set.trim().toLowerCase();
-  if (!/^[a-z0-9]{2,6}$/.test(code)) throw new ScryfallError(`“${set}” is not a set code.`, 400);
-  const memo = setMemo.get(code);
-  if (memo) return memo;
+  if (!SET_CODE.test(code)) return Promise.reject(new ScryfallError(`“${set}” is not a set code.`, 400));
+  let memo = setMemo.get(code);
+  if (!memo) {
+    memo = setFromStore(code);
+    setMemo.set(code, memo);
+    memo.catch((error) => {
+      if (!isRefusal(error)) setMemo.delete(code);
+    });
+  }
+  return memo;
+}
+
+/** Scryfall's own no, as against being unreachable or rate limited. */
+function isRefusal(error: unknown): error is ScryfallError {
+  return error instanceof ScryfallError && error.status >= 400 && error.status < 500 && error.status !== 429;
+}
+
+async function setFromStore(code: string): Promise<Card[]> {
+  const store = await cardStore();
+  const stamp = await setStamp(store, code, Date.now());
+  if (stamp?.fresh) return serve(await storedSet(store, code));
+  if (!stamp) return walkSet(code);
+  try {
+    const first = await setPage(code, 1);
+    if ((first.total_cards ?? 0) !== stamp.printings) return await walkSet(code, first);
+    await markSetFetched(store, code, stamp.printings, new Date().toISOString());
+  } catch (error) {
+    if (isRefusal(error)) throw error;
+    // Unreachable: the old stamp stands, and a set that has almost certainly
+    // not changed answers from what is stored.
+  }
+  return serve(await storedSet(store, code));
+}
+
+async function setPage(code: string, page: number): Promise<ScryfallList> {
+  const params = new URLSearchParams({ q: `e:${code}`, unique: "prints", order: "set", dir: "asc", page: String(page) });
+  try {
+    return await request<ScryfallList>(`/cards/search?${params}`, { lane: "background" });
+  } catch (error) {
+    if (error instanceof ScryfallError && error.status === 404) throw new ScryfallError(`Scryfall has no set “${code}”.`, 404);
+    throw error;
+  }
+}
+
+/** Walk a set, keep every page, then stamp it with page 1's total. */
+async function walkSet(code: string, first?: ScryfallList): Promise<Card[]> {
+  const at = new Date().toISOString();
   const cards: Card[] = [];
+  let total = 0;
   for (let page = 1; ; page++) {
-    const params = new URLSearchParams({ q: `e:${code}`, unique: "prints", order: "set", dir: "asc", page: String(page) });
-    let list: ScryfallList;
-    try {
-      list = await request<ScryfallList>(`/cards/search?${params}`, { lane: "background" });
-    } catch (error) {
-      if (error instanceof ScryfallError && error.status === 404) throw new ScryfallError(`Scryfall has no set “${code}”.`, 404);
-      throw error;
-    }
-    const total = list.total_cards ?? 0;
-    if (page === 1 && total > 175 * SET_PAGES_AT_MOST) {
-      throw new ScryfallError(`${code.toUpperCase()} has ${total} printings: too many to fetch at once.`, 400);
+    const list = page === 1 && first ? first : await setPage(code, page);
+    if (page === 1) {
+      total = list.total_cards ?? 0;
+      if (total > 175 * SET_PAGES_AT_MOST) {
+        throw new ScryfallError(`${code.toUpperCase()} has ${total} printings: too many to fetch at once.`, 400);
+      }
     }
     const got = list.data.map(normalize);
     await keep(got);
     cards.push(...got);
     if (!list.has_more) break;
   }
-  setMemo.set(code, cards);
+  await markSetFetched(await cardStore(), code, total, at);
   return cards;
+}
+
+/** A set an `in:` term names that cannot be filled, and why. */
+export interface SetRefusal {
+  code: string;
+  message: string;
+}
+
+/**
+ * Fill the sets a local query's `in:` terms name, so it answers complete:
+ * using `in:<set>` is what fetches that set. Call before the query runs, once
+ * typing has settled. Sets Scryfall refuses are returned, for the caller to
+ * report; an unreachable Scryfall is not a refusal, and the query answers
+ * from the printings already stored.
+ */
+export async function fillInSets(query: string): Promise<SetRefusal[]> {
+  const refused: SetRefusal[] = [];
+  await Promise.all(
+    inSetCodes(query).map((code) =>
+      printingsInSet(code).catch((error) => {
+        if (isRefusal(error)) refused.push({ code, message: error.message });
+      }),
+    ),
+  );
+  return refused;
 }
 
 /** Batch name lookup: `resolveIdentifiers` with bare names only. */

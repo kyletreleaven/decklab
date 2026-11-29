@@ -15,14 +15,40 @@ export { parse, ParseError, eachTerm, type Node } from "./parse";
 export {
   compile,
   CompileError,
+  inRefusal,
   unsupportedTerms,
   type CompiledQuery,
   type CompileOptions,
 } from "./compile";
 
-import { compile, CompileError, type CompileOptions } from "./compile";
+import { compile, CompileError, inRefusal, type CompileOptions } from "./compile";
 import { LexError } from "./lex";
-import { parse, ParseError } from "./parse";
+import { eachTerm, parse, ParseError } from "./parse";
+
+/** What a set code looks like; anything else cannot name one. */
+export const SET_CODE = /^[a-z0-9]{2,6}$/;
+
+/**
+ * The sets a query's `in:` terms name, negated or not, lower case and
+ * deduplicated: what has to be filled before the query's answer is complete.
+ * Half-typed input names none.
+ */
+export function inSetCodes(input: string): string[] {
+  let node;
+  try {
+    node = parse(input);
+  } catch {
+    return [];
+  }
+  const codes = new Set<string>();
+  if (node) {
+    eachTerm(node, (t) => {
+      const v = t.value.trim().toLowerCase();
+      if (t.field?.toLowerCase() === "in" && !inRefusal(v) && SET_CODE.test(v)) codes.add(v);
+    });
+  }
+  return [...codes];
+}
 
 export interface QueryResult {
   /** SQL boolean expression, or null when the query is empty (match all). */

@@ -477,6 +477,34 @@ describe.runIf(ENABLED)("scryfall contract", () => {
     });
   });
 
+  /**
+   * `in:<set>` is answered locally from the set's printings, walked as
+   * `printingsInSet` walks them (docs/query-language.md → *`in:` locally*).
+   * Three requests: The Dark is one page either way.
+   */
+  describe("in:", () => {
+    it("names the same cards as the walk of the set's printings, whose page 1 total is its length", async () => {
+      // Breaks: local in:<set> drifts from Scryfall's, and a stale set is refetched every check.
+      const prints = await (await get("/cards/search?q=e%3Adrk&unique=prints&order=set&dir=asc")).json();
+      const cards = await (await get("/cards/search?q=in%3Adrk&unique=cards")).json();
+      expect(prints.has_more).toBe(false);
+      expect(cards.has_more).toBe(false);
+      expect(prints.total_cards).toBe(prints.data.length);
+
+      const walked = new Set(prints.data.map((c: { oracle_id: string }) => c.oracle_id));
+      const members = new Set(cards.data.map((c: { oracle_id: string }) => c.oracle_id));
+      expect([...walked].sort()).toEqual([...members].sort());
+    });
+
+    it("has no language code that is also a set code", async () => {
+      // Breaks: `in:<language>` is refused by name, so a set with that code could never be asked for.
+      const LANGUAGES = ["en", "es", "fr", "de", "it", "pt", "ja", "ko", "ru", "zhs", "zht", "he", "la", "grc", "ar", "sa", "ph", "qya"];
+      const sets = await (await get("/sets")).json();
+      const codes = new Set(sets.data.map((s: { code: string }) => s.code));
+      expect(LANGUAGES.filter((l) => codes.has(l))).toEqual([]);
+    });
+  });
+
   describe("autocomplete", () => {
     it("returns a flat array of names under data", async () => {
       const res = await get("/cards/autocomplete?q=lightn");

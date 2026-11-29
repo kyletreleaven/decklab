@@ -294,6 +294,34 @@ describe("compile — unsupported", () => {
   });
 });
 
+describe("compile — in:", () => {
+  it("asks whether any stored printing of the card is in the set", () => {
+    const { sql, params } = q("in:LEA");
+    expect(sql).toBe("c.oracle_id IN (SELECT s.oracle_id FROM cards s WHERE s.set_code = $1)");
+    expect(params).toEqual(["lea"]);
+  });
+
+  it("negates both ways", () => {
+    expect(sql("in!=lea")).toContain("c.oracle_id NOT IN (");
+    expect(sql("-in:lea")).toMatch(/^NOT \(c\.oracle_id IN \(/);
+  });
+
+  it("is a card-level term, so a printing not known can still answer it", () => {
+    const unknown = compile(parse("in:lea")!, { unknownPrinting: "c.unknown_printing = 1" }).sql;
+    expect(unknown).toBe(q("in:lea").sql);
+  });
+
+  it("refuses rarity, game and language by name rather than look them up as sets", () => {
+    expect(() => q("in:rare")).toThrow(/by rarity is not supported/);
+    expect(() => q("in:arena")).toThrow(/by game is not supported/);
+    expect(() => q("in:ja")).toThrow(/by language is not supported/);
+  });
+
+  it("refuses comparison operators", () => {
+    expect(() => q("in>lea")).toThrow(/cannot be used on in/);
+  });
+});
+
 describe("compile — a printing not known", () => {
   const unknown = (input: string) =>
     compile(parse(input)!, { unknownPrinting: "c.unknown_printing = 1" }).sql.replace(/\s+/g, " ");
