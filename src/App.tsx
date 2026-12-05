@@ -1184,9 +1184,13 @@ export default function App() {
                 selectedId={selectedCard?.id ?? null}
                 onSelect={setSelectedCard}
                 onHoverCard={hoverCard}
-                // The asset's own buttons alone: what is drawn behind is a
-                // candidate for it, not for active. A dimmed tile is one the
-                // asset holds none of; once it holds one, its own tile evicts it.
+                // The two sets an asset's own tiles have (docs/inventory/asset-tree.md
+                // → *Sources and targets*): the asset's own, where it edits
+                // itself — a dimmed tile is one it holds none of; once it holds
+                // one, its own tile evicts it — and active's, named, as All
+                // Magic on its own has, unless active is the asset. Behind a
+                // sum, active's alone.
+                active={labTargeting && labTargeting.id !== currentAsset.id ? labDestination : null}
                 destination={
                   TARGETABLE.has(currentAsset.type)
                     ? {

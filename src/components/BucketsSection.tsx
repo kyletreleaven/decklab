@@ -127,11 +127,11 @@ export function BucketsSection({
               {place && <span className="bucket-place">{place.name}</span>}
               {!pool && <span className="bucket-qty">{qty}×</span>}
               <span className="bucket-label">{label(bucket)}</span>
-              {activeFor(from, target) && (
+              {activeFor(from, target, editsItself(source.type)) && (
                 <BucketButtons
                   bucket={bucket}
                   source={from}
-                  target={activeFor(from, target)!}
+                  target={activeFor(from, target, editsItself(source.type))!}
                   named
                   className="bucket-buttons tile-active"
                 />

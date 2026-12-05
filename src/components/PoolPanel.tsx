@@ -72,6 +72,41 @@ interface Stepper {
   drop: (() => void) | null;
   /** Whether the wall shows the drop, or leaves it to the list. */
   dropOnWall: boolean;
+  /** What the set's destination holds of the card: disables `−` at none. */
+  held: number;
+  /** Drawn as the lab's active asset's set, named. */
+  active: boolean;
+}
+
+/**
+ * Where a pool's cards go, and how many are already there.
+ *
+ * A deck pool's destination is that deck *by construction* — it exists to fill
+ * it — while the standalone search sends cards to the current target, which
+ * may be a deck or a collection. Either way the panel does not care which kind
+ * it is; it only adds, removes and counts.
+ */
+export interface PoolDestination {
+  name: string;
+  /** Copies held, keyed by printing id. */
+  quantities: Record<string, number>;
+  /** Binary destinations take members, not copies — see `docs/card-set-types.md`. */
+  quantityKind?: QuantityKind;
+  /**
+   * For a destination holding buckets rather than printings — a lab pool:
+   * what it holds of a tile's bucket. Present, it answers in place of
+   * `quantities`.
+   */
+  heldAt?: (bucket: Bucket) => number;
+  /**
+   * `bucket` is what the tile stands for, which the source decides — here,
+   * by the grain it is drawn at. A bucket destination acts on it; one
+   * keyed by printing goes by `card`.
+   */
+  add: (card: Card, bucket: Bucket) => void;
+  remove: (card: Card, bucket: Bucket) => void;
+  /** The lab's active asset: its buttons drawn as active's, named. */
+  active?: boolean;
 }
 
 /**
@@ -110,6 +145,7 @@ export function PoolPanel({
   stateKey,
   poolToggle = null,
   destination,
+  active = null,
   source,
   lit = null,
   narrowable = false,
@@ -128,36 +164,15 @@ export function PoolPanel({
   onSelect: (card: Card) => void;
   /** Previews a card in the detail panel without changing the selection. */
   onHoverCard?: (card: Card | null) => void;
+  /** Where this pool's cards go, and how many are already there. */
+  destination: PoolDestination | null;
   /**
-   * Where this pool's cards go, and how many are already there.
-   *
-   * A deck pool's destination is that deck *by construction* — it exists to fill
-   * it — while the standalone search sends cards to the current target, which
-   * may be a deck or a collection. Either way the panel does not care which kind
-   * it is; it only adds, removes and counts.
+   * A second, independent set of buttons: the lab's active asset, drawn
+   * named beside `destination`'s, as an asset view's own tiles draw theirs
+   * (docs/inventory/asset-tree.md → *Sources and targets*). For All Magic
+   * behind an asset, where `destination` is the asset's own. Absent, one set.
    */
-  destination: {
-    name: string;
-    /** Copies held, keyed by printing id. */
-    quantities: Record<string, number>;
-    /** Binary destinations take members, not copies — see `docs/card-set-types.md`. */
-    quantityKind?: QuantityKind;
-    /**
-     * For a destination holding buckets rather than printings — a lab pool:
-     * what it holds of a tile's bucket. Present, it answers in place of
-     * `quantities`.
-     */
-    heldAt?: (bucket: Bucket) => number;
-    /**
-     * `bucket` is what the tile stands for, which the source decides — here,
-     * by the grain it is drawn at. A bucket destination acts on it; one
-     * keyed by printing goes by `card`.
-     */
-    add: (card: Card, bucket: Bucket) => void;
-    remove: (card: Card, bucket: Bucket) => void;
-    /** The lab's active asset: its buttons drawn as active's, named. */
-    active?: boolean;
-  } | null;
+  active?: PoolDestination | null;
   /**
    * What this pane draws. Exactly one set — never a union.
    *
@@ -664,16 +679,17 @@ export function PoolPanel({
   const bucketOf = (card: Card): Bucket =>
     grain === "printings" ? { oracleId: card.oracleId, printingId: card.id } : { oracleId: card.oracleId };
 
-  /** What the destination holds of a tile: by bucket where it says, else by printing. */
-  const heldIn = (card: Card) =>
-    destination?.heldAt?.(bucketOf(card)) ?? destination?.quantities[card.id] ?? 0;
+  /** What a destination holds of a tile: by bucket where it says, else by printing. */
+  const heldIn = (card: Card, dest: PoolDestination | null = destination) =>
+    dest?.heldAt?.(bucketOf(card)) ?? dest?.quantities[card.id] ?? 0;
 
-  function stepperFor(row: Row): Stepper | null {
+  function stepperFor(row: Row, dest: PoolDestination | null): Stepper | null {
+    if (!dest) return null;
     // From the destination, which App refreshes on every write — never from the
     // row, whose entry is frozen at fetch time and would keep claiming to be
     // held after a removal.
-    const held = heldIn(row.card);
-    const kind = destination ? (destination.quantityKind ?? "natural") : null;
+    const held = heldIn(row.card, dest);
+    const kind = dest.quantityKind ?? "natural";
 
     const which = stepperCase({ destinationKind: kind, inDestination: held });
     if (which === "none") return null;
@@ -681,24 +697,38 @@ export function PoolPanel({
     const controls = STEPPER_CONTROLS[which];
     // Editable as an entry only when this pane presents the collection it
     // belongs to; otherwise the card goes through the destination.
-    const entry = row.kind === "item" && manage && held > 0 ? row.item : null;
+    const entry = dest === destination && row.kind === "item" && manage && held > 0 ? row.item : null;
 
     return {
-      name: destination?.name ?? "",
+      name: dest.name,
+      held,
+      active: !!dest.active,
       dropOnWall: controls.dropOnWall,
       dec: !controls.dec
         ? null
         : entry
           ? () => manage!.onSetItemQuantity(entry, entry.quantity - 1)
-          : () => destination?.remove(row.card, bucketOf(row.card)),
-      inc: !controls.inc ? null : () => destination?.add(row.card, bucketOf(row.card)),
+          : () => dest.remove(row.card, bucketOf(row.card)),
+      inc: !controls.inc ? null : () => dest.add(row.card, bucketOf(row.card)),
       drop: !controls.drop
         ? null
         : entry
           ? () => manage!.onRemoveItem(entry)
-          : () => destination?.remove(row.card, bucketOf(row.card)),
+          : () => dest.remove(row.card, bucketOf(row.card)),
     };
   }
+
+  /**
+   * A row's sets of buttons: the `active` prop's first, named and counted —
+   * the tile's badge is the destination's — then the destination's own.
+   */
+  const steppersFor = (row: Row): (Stepper & { beside: boolean })[] =>
+    [
+      { s: stepperFor(row, active), beside: true },
+      { s: stepperFor(row, destination), beside: false },
+    ]
+      .filter(({ s }) => !!s && !!(s.dec || s.inc || s.drop))
+      .map(({ s, beside }) => ({ ...s!, beside }));
 
   async function loadMore() {
     const next = shown + PAGE;
@@ -1119,7 +1149,9 @@ export function PoolPanel({
             // suppressed once the destination no longer holds it, so a removed
             // card drops its badge without the list being refetched.
             const count = heldIn(card);
-            const step = stepperFor(row);
+            const steps = steppersFor(row);
+            // Double-click adds through the own set where there is one.
+            const step = steps[steps.length - 1];
             return [
               ...lead,
               <div
@@ -1152,26 +1184,33 @@ export function PoolPanel({
                 {/* Whichever of the three exist. A counted destination offers
                     `− +`; a binary one offers `×` on a member and `+` on a
                     non-member, since membership has no states between. */}
-                {step && (step.dec || step.inc || step.drop) && (
+                {steps.length > 0 && (
                   <span
                     className="tile-controls"
                     onClick={(e) => e.stopPropagation()}
                   >
-                  <span className={destination?.active ? "tile-set tile-active" : "tile-set"}>
-                    {destination?.active && (
-                      <span className="target-name" title={step.name}>{step.name}</span>
+                  {steps.map((s) => (
+                  <span key={s.beside ? "beside" : "own"} className={s.active ? "tile-set tile-active" : "tile-set"}>
+                    {s.active && (
+                      <span className="target-name" title={s.name}>{s.name}</span>
                     )}
-                    {step.dec && (
+                    {/* Its own count: the tile's badge is the destination's. */}
+                    {s.beside && active?.quantityKind !== "binary" && (
+                      <span className="target-count" title={`${s.held} in ${s.name}`}>
+                        {s.held}
+                      </span>
+                    )}
+                    {s.dec && (
                       <button
-                        title={`Remove one from ${step.name}`}
-                        onClick={step.dec}
-                        disabled={!count}
+                        title={`Remove one from ${s.name}`}
+                        onClick={s.dec}
+                        disabled={!s.held}
                       >
                         −
                       </button>
                     )}
-                    {step.inc && (
-                      <button title={`Add to ${step.name}`} onClick={step.inc}>
+                    {s.inc && (
+                      <button title={`Add to ${s.name}`} onClick={s.inc}>
                         +
                       </button>
                     )}
@@ -1179,15 +1218,16 @@ export function PoolPanel({
                         this is a shortcut for stepping to zero, and the wall is
                         too dense to carry a third button for that — the list
                         offers it there instead. */}
-                    {step.drop && step.dropOnWall && (
+                    {s.drop && s.dropOnWall && (
                       <button
-                        title={`Remove from ${step.name}`}
-                        onClick={step.drop}
+                        title={`Remove from ${s.name}`}
+                        onClick={s.drop}
                       >
                         ×
                       </button>
                     )}
                   </span>
+                  ))}
                   </span>
                 )}
                 {/* How many are already in the destination — distinct from the
@@ -1211,7 +1251,8 @@ export function PoolPanel({
             // suppressed once the destination no longer holds it, so a removed
             // card drops its badge without the list being refetched.
             const count = heldIn(card);
-            const step = stepperFor(row);
+            const steps = steppersFor(row);
+            const step = steps[steps.length - 1];
             return (
               <div
                 key={row.key}
@@ -1240,35 +1281,45 @@ export function PoolPanel({
                     : ""}
                 </span>
                 <ManaCost cost={card.manaCost} />
-                {step && (
-                  <span className="controls" onClick={(e) => e.stopPropagation()}>
-                    {step.dec && (
+                {steps.map((s) => (
+                  <span
+                    key={s.beside ? "beside" : "own"}
+                    className={s.beside ? "controls tile-active" : "controls"}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {s.beside && (
+                      <span className="target-name" title={s.name}>
+                        {s.name}
+                        {active?.quantityKind !== "binary" && ` ${s.held}`}
+                      </span>
+                    )}
+                    {s.dec && (
                       <button
-                        title={`Remove one from ${step.name}`}
-                        onClick={step.dec}
-                        disabled={!count}
+                        title={`Remove one from ${s.name}`}
+                        onClick={s.dec}
+                        disabled={!s.held}
                       >
                         −
                       </button>
                     )}
-                    {step.inc && (
-                      <button title={`Add to ${step.name}`} onClick={step.inc}>
+                    {s.inc && (
+                      <button title={`Add to ${s.name}`} onClick={s.inc}>
                         +
                       </button>
                     )}
                     {/* Removes the row outright rather than stepping to zero:
                         for a counted entry that is "drop this printing", and
                         for a member of a binary set it is the only edit. */}
-                    {step.drop && (
+                    {s.drop && (
                       <button
-                        title={`Remove from ${step.name}`}
-                        onClick={step.drop}
+                        title={`Remove from ${s.name}`}
+                        onClick={s.drop}
                       >
                         ×
                       </button>
                     )}
                   </span>
-                )}
+                ))}
               </div>
             );
           })

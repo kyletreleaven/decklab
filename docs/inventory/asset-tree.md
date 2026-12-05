@@ -192,15 +192,20 @@ a tile's buttons come in **two sets, decided apart**:
   A sum holds nothing of its own, and All Magic and query pools have
   nothing to edit, so they have none.
 - **Active's**, by active's type, named and in the accent: a place's bucket
-  into a place moves (`→` `←`), anything else steps or toggles. None when
-  active is the bucket's own asset.
+  into a place moves (`→` `←`), anything else steps or toggles. When active
+  is the bucket's own asset: none beside an own set, which already acts on
+  it; greyed, *Already in <name>*, where there is none — a sum's tile whose
+  place is active — so the widget says why instead of vanishing.
 
 So a free view — All Magic, a query pool, a sum — sends to active without
 switching views, and a place or checklist can be edited while it does.
 
-All Magic as a view has active's set alone. **Drawn behind an asset it has
-the asset's own alone**: what is behind is a candidate for the view, not for
-active. Behind a sum, none.
+All Magic as a view has active's set alone. **Drawn behind an asset, a card
+has the two sets the asset's own tiles have**: active's, as it would in All
+Magic on its own, and the asset's own where the asset edits itself. Behind a
+sum, active's alone. (This replaced *the asset's own alone*, written when a
+tile had one set: once active's set is named, a behind card offering it is
+no longer ambiguous.)
 
 **Built:** both sets on tiles and in the detail's buckets. **Not yet:** the
 source and goal checkboxes; a sum on either side of a move.

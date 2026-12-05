@@ -194,9 +194,14 @@ export function selfTarget(
  */
 export const editsItself = (type: AssetType) => TARGETABLE.has(type);
 
-/** Active's go by active's type, and are none when active is the bucket's own asset. */
-export const activeFor = (source: { id: string }, active: LabTarget | null | undefined) =>
-  active && active.id !== source.id ? active : null;
+/**
+ * Active's go by active's type. When active is the bucket's own asset they
+ * would act on it twice over: none beside an own set, which already does;
+ * greyed where there is no own set — a sum's tile, whose bucket's place is
+ * active — so the widget says why rather than vanishing.
+ */
+export const activeFor = (source: { id: string }, active: LabTarget | null | undefined, hasOwn: boolean) =>
+  active && (active.id !== source.id || !hasOwn) ? active : null;
 
 const MASS_ENTRY: Format[] = [
   { value: "printings", label: "TCGplayer Mass Entry, printings kept", extension: "txt" },
@@ -260,7 +265,7 @@ function TileControls({
 }) {
   const place = tile.buckets.length === 1 ? tile.buckets[0].place : undefined;
   const from = place ? { id: place.id, type: "place" as const } : source;
-  const theirs = activeFor(from, active);
+  const theirs = activeFor(from, active, !!own);
   if (!own && !theirs) return null;
   return (
     <span className="tile-controls">
@@ -309,13 +314,19 @@ export function BucketButtons({
   className: string;
 }) {
   const has = bucket ? target.countOf(bucket) : 0;
-  const why = bucket
-    ? undefined
-    : `In ${several} buckets — select the card and choose one in the detail`;
+  // Active is the bucket's own asset (`activeFor`): greyed, saying why.
+  const itself = named && source.id === target.id;
+  const why = itself
+    ? `Already in ${target.name}`
+    : bucket
+      ? undefined
+      : `In ${several} buckets — select the card and choose one in the detail`;
+  // Between two places a copy moves; active as the bucket's own place keeps
+  // the pair's shape, greyed, rather than turning into a stepper.
   const moving =
     source.type === "place" &&
     target.type === "place" &&
-    source.id !== target.id;
+    (source.id !== target.id || itself);
   const buttons: { label: string; title: string; on: boolean; go: () => void }[] =
     moving
       ? [
@@ -378,7 +389,7 @@ export function BucketButtons({
       {buttons.map((b) => (
         // Title on the wrapper: a disabled button shows no tooltip.
         <span key={b.label} title={why ?? b.title}>
-          <button disabled={!bucket || !b.on} onClick={b.go}>
+          <button disabled={itself || !bucket || !b.on} onClick={b.go}>
             {b.label}
           </button>
         </span>
