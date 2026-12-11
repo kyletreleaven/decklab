@@ -29,6 +29,7 @@ import {
   filteredRoot,
   baseRefusal,
   setBase,
+  setChecks,
   deleteAsset,
   moveAsset,
   newDeckFrom,
@@ -304,6 +305,16 @@ export default function App() {
     walk(assets);
     return out;
   }, [assets]);
+  /** Every checklist, exact or not: what a collection may check. */
+  const checklists = useMemo(() => {
+    const out: AssetNode[] = [];
+    const walk = (nodes: AssetNode[]) => nodes.forEach((n) => ((n.type === "checklist" || n.type === "exact checklist") && out.push(n), walk(n.children)));
+    walk(assets);
+    return out;
+  }, [assets]);
+  const setGoal = async (collection: AssetNode, checklistId: string | null) => {
+    await editTree(() => setChecks(labSql, collection.id, checklistId));
+  };
   const remove = async (node: AssetNode) => {
     const below = (await subtreeSize(labSql, node.id)) - 1;
     const what = below ? `“${node.name}” and the ${below} asset${below === 1 ? "" : "s"} inside it` : `“${node.name}”`;
@@ -1222,6 +1233,8 @@ export default function App() {
                 : undefined
             }
             decklists={decklists}
+            checklists={checklists}
+            onSetChecks={setGoal}
             onSetList={setList}
             onConvert={convert}
             onExport={setExportState}

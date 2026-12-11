@@ -16,6 +16,7 @@ function sample(): V5Library {
         path: ["Bulk box"],
         type: "place",
         storage: "box",
+        checks: { byName: false, rooted: true, names: ["Wishlist"], facets: [] },
         created: T1,
         updated: T2,
         cards: [
@@ -34,7 +35,6 @@ function sample(): V5Library {
       {
         path: ["Wishlist"],
         type: "checklist",
-        on: { byName: false, rooted: true, names: ["Bulk box"], facets: [] },
         cards: [{ bucket: { card: "Mana Crypt", attrs: {} }, min: 1 }],
       },
       { path: ["pools", "ramp"], type: "list pool", cards: [{ bucket: { card: "Cultivate", attrs: {} } }] },
@@ -203,6 +203,10 @@ cards = []
       [`[[asset]]\npath = '/k'\ntype = "deck"`, /needs `list`/],
       [`[[asset]]\npath = '/d'\ntype = "decklist"\n\n[[asset]]\npath = '/k'\ntype = "deck"\nshows = '/d.arranged.by_mana'`, /needs `list`/],
       [`[[asset]]\npath = '/d'\ntype = "decklist"\n\n[[asset]]\npath = '/e'\ntype = "decklist"\n\n[[asset]]\npath = '/k'\ntype = "deck"\nlist = '/d'\nshows = '/e.arranged.by_mana'`, /not an arrangement of its decklist/],
+      // A collection checks a checklist; a checklist names no collection.
+      [`[[asset]]\npath = '/p'\ntype = "place"\ncards = []\n\n[[asset]]\npath = '/c'\ntype = "checklist"\non = '/p'\ncards = []`, /put `checks` on the collection/],
+      [`[[asset]]\npath = '/r'\ntype = "list pool"\ncards = []\n\n[[asset]]\npath = '/p'\ntype = "place"\nchecks = '/r'\ncards = []`, /a list pool, not a checklist/],
+      [`[[asset]]\npath = '/c'\ntype = "checklist"\ncards = []\nchecks = '/c'`, /unknown key `checks`/],
       // A filtered asset: a base of the type it searches, never itself down the chain.
       [`[[asset]]\npath = '/f'\ntype = "filtered collection"\nquery = "t:elf"`, /needs `base`/],
       [`[[asset]]\npath = '/c'\ntype = "checklist"\ncards = []\n\n[[asset]]\npath = '/f'\ntype = "filtered collection"\nbase = '/c'\nquery = ""`, /a checklist, not a place, sum or filtered collection/],

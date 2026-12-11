@@ -188,9 +188,15 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
 - **Filtered assets** (*Filter asset* on a pool or collection): a search of
   it kept as its child, opened empty to be typed and saved. A collection's
   keeps its counts and its buttons, editing the collection itself; a
-  pool's is a query pool with a base. Chains allowed; a deleted base shows
-  broken. *Set as base* in the tree, All Magic's included, repoints the
-  open one
+  pool's is a query pool with a base. Chains allowed; a base cannot be
+  deleted while searched. *Set as base* in the tree, All Magic's included,
+  repoints the open one
+- **A collection checks a checklist** (*Checks* in its view, any
+  collection, a filtered one included): progress always, as *Goal*;
+  *Show goal* draws the wall in sections — what the goal lists first,
+  lacking cards dimmed with `+` to add them, then the rest — with
+  `held/asked` on a card short or over, All Magic behind or not. Against
+  an at-least checklist, what it does not list is not its business
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are

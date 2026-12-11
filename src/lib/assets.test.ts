@@ -17,6 +17,9 @@ import {
   filterAsset,
   filteredRoot,
   setBase,
+  setChecks,
+  checkedContents,
+  missesGoal,
   baseRefusal,
   type AssetNode,
   nameAfterSearch,
@@ -690,7 +693,30 @@ describe("the lab's assets, for display", () => {
     ]);
   });
 
-  it("converts a folder to a sum and back, unless a checklist is checked on it", async () => {
+  it("checks a collection against its goal: short, over, lacking, and progress", async () => {
+    const box = await createAsset(sqlOver(db), "root", "place", { name: "Box" });
+    const wish = await createAsset(sqlOver(db), "root", "checklist", { name: "Wish" });
+    db.exec(`INSERT INTO lines (asset_id, oracle_id, qty) VALUES ('${box}', 'bolt', 1), ('${wish}', 'bolt', 4), ('${wish}', 'sol', 1)`);
+    await setChecks(sqlOver(db), box, wish);
+    const node = (await assetTree(sqlOver(db))).find((n) => n.id === box)!;
+    expect(node.checks).toBe(wish);
+    const held = await lineContents(sqlOver(db), sqlOver(cards), box);
+    const c = (await checkedContents(sqlOver(db), sqlOver(cards), wish, held))!;
+    expect([c.asked, c.held, c.exact]).toEqual([5, 1, false]);
+    expect(c.lacking.map((t) => [t.oracleId, t.count])).toEqual([["sol", 1]]);
+    expect(missesGoal(c, "bolt", 1)).toBe("short");
+    expect(missesGoal(c, "bolt", 6)).toBeNull(); // at least: more is only more
+    expect(missesGoal(c, "elf", 1)).toBeNull(); // unlisted: not its business
+    // Exact: over, and unlisted, both miss it.
+    await convertAsset(sqlOver(db), wish, "exact checklist");
+    const e = (await checkedContents(sqlOver(db), sqlOver(cards), wish, held))!;
+    expect([missesGoal(e, "bolt", 6), missesGoal(e, "elf", 1), missesGoal(e, "bolt", 4)]).toEqual(["over", "over", null]);
+    // Searched alike: the goal narrowed too.
+    const narrowed = (await checkedContents(sqlOver(db), sqlOver(cards), wish, held, { query: "bolt" }))!;
+    expect([narrowed.asked, narrowed.lacking.length]).toEqual([4, 0]);
+  });
+
+  it("converts a folder to a sum and back, unless it checks a checklist", async () => {
     const binders = await find("Binders");
     await convertAsset(sqlOver(db), binders, "sum");
     expect((await assetTree(sqlOver(db)))[0].type).toBe("sum");
@@ -698,11 +724,15 @@ describe("the lab's assets, for display", () => {
     expect((await assetTree(sqlOver(db)))[0].type).toBe("folder");
 
     await convertAsset(sqlOver(db), binders, "sum");
-    db.prepare("INSERT INTO asset_refs (asset_id, role, target_id, path, rooted, facets) VALUES (?, 'on', ?, NULL, 0, '')").run(
-      await find("Sideboards/Burn"),
-      binders,
-    );
-    await expect(convertAsset(sqlOver(db), binders, "folder")).rejects.toThrow(/checked on it/);
+    const side = await find("Sideboards/Burn");
+    await setChecks(sqlOver(db), binders, side);
+    await expect(convertAsset(sqlOver(db), binders, "folder")).rejects.toThrow(/it checks “Burn”/);
+    // Nor what it checks stop being a checklist.
+    await expect(convertAsset(sqlOver(db), side, "place")).rejects.toThrow(/“Binders” checks it/);
+    await setChecks(sqlOver(db), binders, null);
+    await convertAsset(sqlOver(db), binders, "folder");
+    await expect(setChecks(sqlOver(db), binders, side)).rejects.toThrow(/Only a collection/);
+    await expect(setChecks(sqlOver(db), await find("Binders/Red"), await find("Binders/Red"))).rejects.toThrow(/checks a checklist/);
   });
 
   it("dumps and loads a sum, empty or not", async () => {

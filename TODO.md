@@ -395,14 +395,21 @@ What is built is in [`FEATURES.md`](FEATURES.md) → *The lab*.
 **Next: a collection checks a checklist** (journey E step 4; design in
 [`docs/inventory/goals.md`](docs/inventory/goals.md) → *A collection checks a
 checklist*). Local only, no requests.
-- ⬜ **`checks`**: a place or sum points at one checklist, replacing a
-      checklist's `on` in the format and the loader. A *Checks* picker in
-      the collection's view, like a deck's *Builds*. The collection is
-      then drawn as its checklist — held, missing, extra for an exact one —
-      with progress. Card grain first; a checklist pinning printings
-      needs the matching in *Checking a deck against its decklist*. Head
-      towards one `builtContents` for both: a deck is a collection
-      checking its decklist, zone by zone.
+- ⬜ **Deleting what is referred to breaks it** (`asset-tree.md` →
+      *Deleting what is referred to*): `deleteAsset` turns pinned `base`,
+      `checks`, `list`, `shows` and `of` references to the deleted asset
+      into by-name ones at its old path, and still refuses for zones. A
+      broken by-name `base` already shows broken; `checks` and *Builds*
+      need *(no longer exists)* for a by-name one too, and a deck's view
+      its `lost` state.
+- ⬜ **The rest of `checks`** (built: the reference, *Checks*, progress,
+      *Show goal* in sections, with All Magic behind or not):
+      - A lacking card's `+` behind a sum or filtered sum: waits on a sum
+        receiving a copy (*a sum on either side of a move*). A place has it.
+      - Printing grain, for a checklist pinning printings: the matching in
+        *Checking a deck against its decklist*.
+      - A deck checking a checklist of its own, beside its decklist: the
+        view draws a deck as its decklist, so *Checks* is not offered yet.
 - ⬜ **Fill a slot, for any collection checking a checklist**: *from* a
       chosen collection, never one counting toward the one filled; *into*
       a place where the copy would count, chosen for a sum, fixed for a

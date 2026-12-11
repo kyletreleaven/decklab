@@ -104,16 +104,16 @@ export type Asset = Common &
   (
     | { type: "folder" }
     /** The sum of its children that are collections: nothing of its own. */
-    | { type: "sum" }
-    | { type: "place"; storage?: string; cards: PlaceLine[] }
-    | { type: "checklist"; on?: Ref; cards: ChecklistLine[] }
+    | { type: "sum"; checks?: Ref }
+    | { type: "place"; storage?: string; checks?: Ref; cards: PlaceLine[] }
+    | { type: "checklist"; cards: ChecklistLine[] }
     /** Exactly its counts, and nothing it does not list. */
-    | { type: "exact checklist"; on?: Ref; cards: PlaceLine[] }
+    | { type: "exact checklist"; cards: PlaceLine[] }
     | { type: "list pool"; cards: MemberLine[] }
     /** A search kept: its text, and what *More filters* had set; of its `base`, a pool, or All Magic. */
     | { type: "query pool"; base?: Ref; query: string; filters?: SavedFilters }
     /** A collection's search kept: `base` narrowed, with its counts. */
-    | { type: "filtered collection"; base: Ref; query: string; filters?: SavedFilters }
+    | { type: "filtered collection"; base: Ref; query: string; filters?: SavedFilters; checks?: Ref }
     /** Zones name checklists: what a deck should hold. Commander and main are exact. */
     | { type: "decklist"; format?: string; zones: Partial<Record<Zone, Ref>>; shows?: Ref }
     /**
@@ -121,7 +121,7 @@ export type Asset = Common &
      * zone by zone — every deck builds one; `shows`, one of that decklist's
      * arrangements.
      */
-    | { type: "deck"; list: Ref; zones: Partial<Record<Zone, Ref>>; shows?: Ref }
+    | { type: "deck"; list: Ref; zones: Partial<Record<Zone, Ref>>; shows?: Ref; checks?: Ref }
     | { type: "arrangement"; of: Ref; piles: Pile[] }
   );
 
@@ -348,8 +348,8 @@ function inlineZones(deck: AssetOf<"decklist" | "deck">, at: number, assets: Ass
       ref.names[0] === zone &&
       child !== undefined &&
       (deck.type === "decklist"
-        ? child.type === "exact checklist" && child.on === undefined
-        : child.type === "place" && child.storage === undefined) &&
+        ? child.type === "exact checklist"
+        : child.type === "place" && child.storage === undefined && child.checks === undefined) &&
       isChildOf(child.path, deck.path) &&
       child.path[child.path.length - 1] === zone &&
       child.notes === undefined &&
@@ -380,6 +380,8 @@ export function dumpV5(library: V5Library): string {
       ["type", str(a.type)],
     ];
     const body: string[] = [];
+    // Any collection: the checklist it is checked against.
+    if ("checks" in a && a.checks) head.push(["checks", lit(formatRef(a.checks))]);
 
     switch (a.type) {
       case "place":
@@ -387,11 +389,9 @@ export function dumpV5(library: V5Library): string {
         body.push(list("cards", a.cards.map((l) => line(l.bucket, [["qty", String(l.qty)]], l.added))));
         break;
       case "checklist":
-        if (a.on) head.push(["on", lit(formatRef(a.on))]);
         body.push(list("cards", a.cards.map((l) => line(l.bucket, [["min", String(l.min)]], l.added))));
         break;
       case "exact checklist":
-        if (a.on) head.push(["on", lit(formatRef(a.on))]);
         body.push(list("cards", a.cards.map((l) => line(l.bucket, [["qty", String(l.qty)]], l.added))));
         break;
       case "list pool":
@@ -630,11 +630,11 @@ interface Pending {
   ref: Ref;
   from: string[];
   /**
-   * What it must name. `collection` is loose — what a checklist is checked
-   * on, checklists and decklists included; `holder` is strict, what holds
-   * cards: a place, a sum, a filtered collection.
+   * What it must name. `goal`: a checklist, exact or not — what a collection
+   * `checks`, never a pool though a pool is one. `holder`: what holds cards,
+   * a place, a sum, a filtered collection.
    */
-  as: AssetType | "collection" | "holder";
+  as: AssetType | "goal" | "holder";
   where: string;
 }
 
@@ -715,6 +715,9 @@ export function loadV5(text: string): V5Library {
       return ref;
     };
 
+    /** A collection's `checks`: a checklist, exact or not. */
+    const checksOf = (r: Reader) => (r.has("checks") ? refer(r, "checks", "goal") : undefined);
+
     // `pool` is the general node; the key it has decides which kind.
     const kind: AssetType =
       type === "pool" ? (table.query !== undefined ? "query pool" : "list pool") : type;
@@ -726,18 +729,20 @@ export function loadV5(text: string): V5Library {
         break;
       }
       case "sum": {
-        const r = new Reader(table, where, ASSET_KEYS);
-        assets.push({ ...common(r), type: "sum" });
+        const r = new Reader(table, where, [...ASSET_KEYS, "checks"]);
+        const checks = checksOf(r);
+        assets.push({ ...common(r), type: "sum", ...(checks && { checks }) });
         break;
       }
       case "place": {
-        const r = new Reader(table, where, [...ASSET_KEYS, "storage", "cards"]);
+        const r = new Reader(table, where, [...ASSET_KEYS, "storage", "checks", "cards"]);
         const cards = lines(r, "cards", ["qty"]).map((l) =>
           withAdded(l, { bucket: readBucket(l, attributes), qty: l.whole("qty", 1) }),
         );
         noDuplicates(cards.map((c) => c.bucket));
         const storage = r.optText("storage");
-        assets.push({ ...common(r), type: "place", ...(storage !== undefined && { storage }), cards });
+        const checks = checksOf(r);
+        assets.push({ ...common(r), type: "place", ...(storage !== undefined && { storage }), ...(checks && { checks }), cards });
         break;
       }
       case "checklist":
@@ -745,26 +750,27 @@ export function loadV5(text: string): V5Library {
         // A checklist's lines are minimums, an exact one's exact counts: the
         // key says which, so a line moved between them is caught.
         const exact = kind === "exact checklist";
-        const r: Reader = new Reader(table, where, [...ASSET_KEYS, "on", "cards"]);
+        // A checklist names no collection: a collection `checks` it.
+        if (table.on !== undefined) {
+          throw new LibraryFormatError(`${where}: a checklist names no collection; put \`checks\` on the collection instead`);
+        }
+        const r: Reader = new Reader(table, where, [...ASSET_KEYS, "cards"]);
         const read = lines(r, "cards", [exact ? "qty" : "min"]).map((l) => ({
           l,
           bucket: readBucket(l, attributes),
           n: l.whole(exact ? "qty" : "min", 1),
         }));
         noDuplicates(read.map((x) => x.bucket));
-        const on = r.has("on") ? refer(r, "on", "collection") : undefined;
         assets.push(
           exact
             ? {
                 ...common(r),
                 type: "exact checklist",
-                ...(on && { on }),
                 cards: read.map(({ l, bucket, n }) => withAdded(l, { bucket, qty: n })),
               }
             : {
                 ...common(r),
                 type: "checklist",
-                ...(on && { on }),
                 cards: read.map(({ l, bucket, n }) => withAdded(l, { bucket, min: n })),
               },
         );
@@ -773,13 +779,15 @@ export function loadV5(text: string): V5Library {
       case "collection":
         throw new LibraryFormatError(`${where}: "collection" names what holds cards; an asset is a place`);
       case "filtered collection": {
-        const r = new Reader(table, where, [...ASSET_KEYS, "base", "query", "filters"]);
+        const r = new Reader(table, where, [...ASSET_KEYS, "base", "query", "filters", "checks"]);
         if (!r.has("base")) r.fail("a filtered collection needs `base`: the collection it searches");
         const base = refer(r, "base", "holder");
         const filters = r.has("filters") ? parseSavedFilters(table.filters, (why) => r.fail(why)) : {};
+        const checks = checksOf(r);
         assets.push({
           ...common(r),
           type: "filtered collection",
+          ...(checks && { checks }),
           base,
           query: r.has("query") ? r.text("query") : "",
           ...(Object.keys(filters).length > 0 && { filters }),
@@ -818,8 +826,9 @@ export function loadV5(text: string): V5Library {
       case "decklist":
       case "deck": {
         const isList = kind === "decklist";
-        const r: Reader = new Reader(table, where, [...ASSET_KEYS, isList ? "format" : "list", "shows", "zones"]);
+        const r: Reader = new Reader(table, where, [...ASSET_KEYS, ...(isList ? ["format"] : ["list", "checks"]), "shows", "zones"]);
         const c = common(r);
+        const checks = isList ? undefined : checksOf(r);
         const format = isList ? r.optText("format") : undefined;
         if (!isList && !r.has("list")) r.fail("a deck needs `list`: the decklist it builds");
         const list = isList ? undefined : refer(r, "list", "decklist");
@@ -863,7 +872,7 @@ export function loadV5(text: string): V5Library {
         assets.push(
           isList
             ? { ...c, type: "decklist", ...(format !== undefined && { format }), ...(shows && { shows }), zones }
-            : { ...c, type: "deck", list: list!, ...(shows && { shows }), zones },
+            : { ...c, type: "deck", list: list!, ...(shows && { shows }), ...(checks && { checks }), zones },
         );
         assets.push(...inline);
         break;
@@ -924,14 +933,14 @@ export function loadV5(text: string): V5Library {
       );
     }
     const fits =
-      p.as === "collection"
-        ? isA(type, "collection") || isA(type, "checklist") || type === "decklist" || type === "deck"
+      p.as === "goal"
+        ? type === "checklist" || type === "exact checklist"
         : p.as === "holder"
           ? isA(type, "collection")
           : isA(type, p.as);
     if (!fits) {
       const a = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
-      const wanted = p.as === "holder" ? "place, sum or filtered collection" : p.as;
+      const wanted = p.as === "holder" ? "place, sum or filtered collection" : p.as === "goal" ? "checklist" : p.as;
       throw new LibraryFormatError(`${p.where}: ${formatRef(p.ref)} is ${a(type)}, not ${a(wanted)}`);
     }
   }

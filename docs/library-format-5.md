@@ -151,11 +151,14 @@ cards = [
 deck box). It picks the icon and means nothing else: a description like
 `notes`, not a type, so there is no second tier of classification.
 
-**A place or a sum may check one checklist**: `checks = "/Checklists/MH3"`.
-The collection points at the goal, as a deck's `list` does, so one
-checklist can be checked by many (`inventory/goals.md` → *A collection checks a
-checklist*). Later: `same = "/Paper"`, an identity clone, whose contents
-are Paper's and whose `checks` is its own.
+**Any collection may check one checklist** — a place, a sum, a deck, a
+filtered collection: `checks = "/Checklists/MH3"`, a checklist exact or
+not, never a pool. The collection points at the goal, as a deck's `list`
+does, so one checklist can be checked by many (`inventory/goals.md` → *A
+collection checks a checklist*). A checklist names no collection: one with
+`on`, the earlier direction, is refused. To check one collection against a
+second goal, filter it: a filtered collection with an empty search has its
+base's contents and a `checks` of its own.
 
 **A checklist** asks for at least `min` of each bucket, and says nothing of
 anything it does not list. **An exact checklist** asks for exactly `qty` of

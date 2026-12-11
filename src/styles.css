@@ -1684,6 +1684,13 @@ a.external:hover {
   filter: none;
 }
 
+/* The goal not met, short or over: `held/asked`, in the warning colour
+   (docs/inventory/asset-tree.md → *Sources and targets*). */
+.qty-badge.goal-unmet {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
 .check {
   display: inline-flex;
   align-items: center;
@@ -1905,6 +1912,14 @@ a.external:hover {
 
 .asset-section + .asset-section {
   margin-top: 8px;
+}
+
+/* A wall split by its goal drawn: a rule between what the goal lists and the rest. */
+.asset-section.goal-rest,
+.goal-rule {
+  border-top: 1px solid var(--border-strong);
+  padding-top: 10px;
+  margin-top: 14px;
 }
 
 .asset-zone {

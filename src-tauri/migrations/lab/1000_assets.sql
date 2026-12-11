@@ -52,9 +52,9 @@ INSERT OR IGNORE INTO assets (id, parent_id, name, type)
 VALUES ('root', NULL, '', 'folder');
 
 -- ---------------------------------------------------------- references
--- One row per reference an asset makes: a checklist's `on`, a decklist's
--- or deck's zones and `shows`, a deck's `list`, an arrangement's `of`, a
--- filtered asset's `base`. docs/inventory.md → *Naming a set in a
+-- One row per reference an asset makes: what a collection `checks`, a
+-- decklist's or deck's zones and `shows`, a deck's `list`, an arrangement's
+-- `of`, a filtered asset's `base`. docs/inventory.md → *Naming a set in a
 -- query*.
 --
 --   pinned   (no `&`): target_id, which follows the asset anywhere.
@@ -67,7 +67,7 @@ VALUES ('root', NULL, '', 'folder');
 CREATE TABLE IF NOT EXISTS asset_refs (
   asset_id  TEXT NOT NULL REFERENCES assets (id) ON DELETE CASCADE,
   role      TEXT NOT NULL CHECK (role IN (
-              'on', 'shows', 'list', 'of', 'commander', 'main', 'side', 'base')),
+              'checks', 'shows', 'list', 'of', 'commander', 'main', 'side', 'base')),
   target_id TEXT REFERENCES assets (id) ON DELETE SET NULL,
   path      TEXT,
   rooted    INTEGER NOT NULL CHECK (rooted IN (0, 1)),

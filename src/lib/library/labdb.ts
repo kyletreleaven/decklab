@@ -456,14 +456,13 @@ export async function writeLab(
 
   for (const a of lib.assets) {
     const id = ids.get(pathKey(a.path))!;
+    if ("checks" in a && a.checks) addRef(a, "checks", a.checks);
     switch (a.type) {
       case "place":
       case "exact checklist":
-        if (a.type === "exact checklist" && a.on) addRef(a, "on", a.on);
         for (const l of a.cards) lineRows.push([id, ...bucket(l.bucket), l.qty, l.added ?? null]);
         break;
       case "checklist":
-        if (a.on) addRef(a, "on", a.on);
         for (const l of a.cards) lineRows.push([id, ...bucket(l.bucket), l.min, l.added ?? null]);
         break;
       case "list pool":
@@ -698,6 +697,11 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
       ...(row.updated_at !== null && { updated: row.updated_at }),
     };
     const myRefs = refsBy.get(row.id) ?? new Map<string, RefRow>();
+    /** A collection's `checks`, spread in where it has one. */
+    const checksOf = () => {
+      const r = myRefs.get("checks");
+      return r ? { checks: refOf(r, path) } : {};
+    };
     switch (row.type) {
       case "folder": {
         // Implied in the file when it has children and nothing of its own.
@@ -707,25 +711,24 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
         break;
       }
       case "sum":
-        assets.push({ ...common, type: "sum" });
+        assets.push({ ...common, type: "sum", ...checksOf() });
         break;
       case "place":
         assets.push({
           ...common,
           type: "place",
           ...(row.storage !== null && { storage: row.storage }),
+          ...checksOf(),
           cards: (linesBy.get(row.id) ?? []).map((l) => ({ bucket: bucketOf(l), qty: Number(l.qty), ...added(l) })),
         });
         break;
       case "checklist":
       case "exact checklist": {
-        const on = myRefs.get("on");
         const cards = (linesBy.get(row.id) ?? []).map((l) => ({ bucket: bucketOf(l), n: Number(l.qty), ...added(l) }));
-        const withOn = { ...common, ...(on && { on: refOf(on, path) }) };
         assets.push(
           row.type === "checklist"
-            ? { ...withOn, type: "checklist", cards: cards.map(({ n, ...l }) => ({ ...l, min: n })) }
-            : { ...withOn, type: "exact checklist", cards: cards.map(({ n, ...l }) => ({ ...l, qty: n })) },
+            ? { ...common, type: "checklist", cards: cards.map(({ n, ...l }) => ({ ...l, min: n })) }
+            : { ...common, type: "exact checklist", cards: cards.map(({ n, ...l }) => ({ ...l, qty: n })) },
         );
         break;
       }
@@ -758,6 +761,7 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
         assets.push({
           ...common,
           type: "filtered collection",
+          ...checksOf(),
           base: refOf(base, path),
           query: row.query!,
           ...(Object.keys(filters).length > 0 && { filters }),
@@ -788,6 +792,7 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
                 type: "deck",
                 list: list ? refOf(list, path) : { byName: false, rooted: true, names: [], facets: [] },
                 ...(shows && { shows: refOf(shows, path) }),
+                ...checksOf(),
                 zones,
               };
         assets.push(deck);

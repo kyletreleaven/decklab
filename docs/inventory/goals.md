@@ -188,18 +188,27 @@ which pointed the other way.
 
 - **Several goals at once** are one compound checklist (*Kinds of
   checklist*: min, max, intersect).
-- **Switching between goals** is repointing the one reference, or an
-  **identity clone**: a collection with a single reference to another,
-  `same = "/Paper"`, whose contents are exactly Paper's and which checks a
-  checklist of its own. *Paper: MH3* and *Paper: Old border* side by side.
-  Not built.
+- **Switching between goals** is repointing the one reference, or a
+  **filtered collection** with an empty search: exactly Paper's contents,
+  checking a checklist of its own ([`asset-tree.md`](asset-tree.md) →
+  *Filtered assets*). *Paper: MH3* and *Paper: Old border* side by side.
+  This was to be an identity clone, `same = "/Paper"`; filtering made it
+  unnecessary.
 
-**Drawn as its checklist**, as a deck is drawn as its decklist: each card
-held, missing or, for an exact checklist, extra, with progress
-`count(Min(actual, lo)) / count(lo)` (*Goals*). At card grain until a
+**The goal is stored; drawing it is the view's.** Which checklist a
+collection checks is a fact about the collection, in the file and the
+API. Whether it is drawn is *Show goal*, a checkbox the view keeps as it
+keeps its search ([`asset-tree.md`](asset-tree.md) → *Sources and
+targets*): the collection stays drawn as itself, in two sections — what
+the goal lists, those it lacks dimmed, then the rest — and a card short or
+over carries `held/asked`. Progress,
+`count(Min(actual, lo)) / count(lo)` (*Goals*), shows either way. Against
+a checklist asking at least its counts, what it does not list is not
+extra: a wishlist says nothing of the rest of Paper. At card grain until a
 checklist pins printings; a collector goal does, so it waits on the
 matching in *Checking a deck against its decklist*. A deck is the case
-built first: its `list` is this reference, zone by zone.
+built first, and is still drawn as its decklist, split into held, missing
+and extra; its `list` is this reference, zone by zone.
 
 **Filling a missing slot** takes two choices:
 
@@ -209,8 +218,8 @@ built first: its `list` is this reference, zone by zone.
 - **Into:** a place to move the copy to. **A placement is valid when the
   copy, in that place, would count in the collection afterwards.** For a
   place, or a deck's zone, that is the place itself, and there is nothing
-  to choose. For a sum, any place it sums; for an identity clone, a place
-  of what it clones.
+  to choose. For a sum, any place it sums; for a filtered collection, a
+  place of its base, the copy matching its search.
 
 The rule is about the copy as much as the place. Today it reduces to *a
 place the collection sums*, because nothing filters. A filtered collection

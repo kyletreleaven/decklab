@@ -2,6 +2,9 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   builtContents,
+  checkedContents,
+  missesGoal,
+  type Checked,
   deckContents,
   deckList,
   bucketKey,
@@ -55,6 +58,11 @@ const ZONE_LABEL: Record<string, string> = {
 interface Section {
   /** Absent for a place or checklist: one section, no heading. */
   zone?: string;
+  /**
+   * A heading of its own, not a zone's: a collection's wall split by its
+   * goal drawn — what the goal lists, then the rest — and what it tallies.
+   */
+  heading?: { key: string; label: string; tally: string; rest?: boolean };
   /** Where a zone's cards live, when it is not the owner's own child. */
   elsewhere?: string;
   /** The zone names nothing that exists. */
@@ -424,7 +432,13 @@ export function AssetView({
   renderBehind,
   refreshKey = 0,
   search,
+  checklists = [],
+  onSetChecks,
 }: {
+  /** Every checklist in the tree, for a collection's *Checks*. */
+  checklists?: AssetNode[];
+  /** Points a collection at its goal, or none. Absent, *Checks* is read-only. */
+  onSetChecks?: (collection: AssetNode, checklistId: string | null) => Promise<void>;
   /** The asset drawn: for a filtered one, the end of its chain of bases. */
   node: AssetNode;
   /**
@@ -477,6 +491,14 @@ export function AssetView({
   const stateKey = `asset:${search?.asset.id ?? node.id}`;
   const saved = search?.keep.saved;
   const [filter, setFilter] = useRetained<CardFilter>(stateKey, "filter", saved ? { query: saved.query, ...saved.filters } : {});
+  // The goal: the collection's own, stored — a filtered one's, not its base's.
+  // Whether it is drawn is the view's, kept as the search is.
+  const owner = search?.asset ?? node;
+  const hasGoal = isA(owner.type, "collection") && owner.type !== "deck";
+  const goalId = hasGoal ? owner.checks : undefined;
+  const [goalShown, setGoalShown] = useRetained(stateKey, "goalShown", false);
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const goalName = checklists.find((c) => c.id === goalId)?.name ?? "the goal";
   const [showFilters, setShowFilters] = useRetained(stateKey, "showFilters", false);
   // The sort, too: the same fields All Magic behind reads, so both layers keep one order.
   const [sort, setSort] = useRetained<SortKey>(stateKey, "sort", DEFAULT_SORT);
@@ -611,7 +633,64 @@ export function AssetView({
     };
   }, [node.id, node.type, behindShown, version, refreshKey]);
 
+  /**
+   * Checked against its goal, searched as the view is: by its own search,
+   * or — All Magic behind — by the panel's, which it tells us as it changes.
+   * Against all it holds, so a held card never reads as lacking for being
+   * off the page. Progress shows whether or not the goal is drawn.
+   */
+  const [behindQuery, setBehindQuery] = useState<string | null>(null);
+  const behindOn = behindable(node.type) && behindShown && !!renderBehind;
+  const goalQuery = behindOn ? (behindQuery ?? query) : query;
+  const heldTiles = behindOn ? front?.cards : sections?.length === 1 ? sections[0].tiles : undefined;
+  useEffect(() => {
+    if (!goalId || !heldTiles) return setChecked(null);
+    let live = true;
+    void cardStore()
+      .then((store) => checkedContents({ select, execute }, store, goalId, heldTiles, { query: goalQuery }))
+      .then((c) => live && setChecked(c))
+      .catch((e) => live && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goalId, goalQuery, heldTiles]);
+
+  /**
+   * What the wall draws. With the goal drawn, the collection's one wall
+   * splits: what the goal lists first — held, short, over, or lacking and
+   * drawn for the goal alone — then, past a rule, the rest
+   * (docs/inventory/asset-tree.md → *Sources and targets*).
+   */
+  const drawnSections: Section[] | null =
+    sections && goalShown && checked && sections.length === 1 && !sections[0].zone
+      ? (() => {
+          const [s] = sections;
+          const listed = s.tiles.filter((t) => checked.need.has(t.oracleId));
+          const rest = s.tiles.filter((t) => !checked.need.has(t.oracleId));
+          const goal: Section = {
+            ...s,
+            heading: { key: "goal", label: goalName, tally: `${checked.held} / ${checked.asked}` },
+            tiles: [...listed, ...checked.lacking],
+          };
+          if (!rest.length) return [goal];
+          const others: Section = {
+            ...s,
+            heading: {
+              key: "rest",
+              label: checked.exact ? `Not on ${goalName}: over` : `Not on ${goalName}`,
+              tally: String(rest.reduce((n, t) => n + t.count, 0)),
+              rest: true,
+            },
+            tiles: rest,
+          };
+          return [goal, others];
+        })()
+      : sections;
   const all = sections?.flatMap((s) => s.tiles) ?? [];
+  /** Copies held of each card, whatever grain a tile is drawn at: what the goal is checked against. */
+  const heldOf = new Map<string, number>();
+  for (const t of all) heldOf.set(t.oracleId, (heldOf.get(t.oracleId) ?? 0) + t.count);
   const copies = all.reduce((n, t) => n + t.count, 0);
   const standIns = all.filter((t) => t.standIn).length;
   const isChecklist =
@@ -673,6 +752,41 @@ export function AssetView({
       : null;
 
   /** One tile: on the asset's own wall, or in All Magic's place in front of it. */
+  /**
+   * How a tile misses the goal, when the goal is drawn: short or over, or
+   * — a tile drawn for the goal alone — lacking, none held.
+   */
+  /**
+   * `held/asked` on a card the goal lists and is not met; null otherwise —
+   * one it does not list is said by its section, not its badge.
+   */
+  const goalBadge = (t: Tile): string | null => {
+    const need = checked?.need.get(t.oracleId);
+    if (need === undefined || !goalMiss(t)) return null;
+    return `${lackingGoal(t) ? 0 : (heldOf.get(t.oracleId) ?? t.count)}/${need}`;
+  };
+  /** A tile drawn for the goal alone: it asks, and none is held. */
+  const lackingGoal = (t: Tile) => t.state === "missing" && goalShown && !!checked;
+  const goalMiss = (t: Tile): "short" | "over" | "lacking" | null => {
+    if (!goalShown || !checked) return null;
+    if (t.state === "missing") return "lacking";
+    // The card's copies, not this tile's: at printing grain a tile is one printing's.
+    return missesGoal(checked, t.oracleId, heldOf.get(t.oracleId) ?? t.count);
+  };
+  const goalWords = (t: Tile) => {
+    const need = checked?.need.get(t.oracleId);
+    switch (goalMiss(t)) {
+      case "lacking":
+        return `${goalName} asks for ${t.count}; none here`;
+      case "short":
+        return `${goalName} asks for ${need}; ${t.count} here`;
+      case "over":
+        return need === undefined ? `Not on ${goalName}, which is exact` : `${goalName} asks for exactly ${need}; ${t.count} here`;
+      default:
+        return null;
+    }
+  };
+
   const drawTile = (t: Tile, s: Section) => (
     <div
       key={`${t.oracleId}:${t.buckets.length === 1 ? bucketKey(bucketOf(t)!) : ""}:${t.state ?? ""}`}
@@ -693,8 +807,9 @@ export function AssetView({
       onMouseLeave={() => onHoverCard?.(null)}
       title={[
         t.card.name,
-        t.state === "missing" && `${t.count} on the list, not in this deck`,
+        t.state === "missing" && !goalMiss(t) && `${t.count} on the list, not in this deck`,
         t.state === "extra" && `${t.count} in this deck, not on the list`,
+        goalMiss(t) && goalWords(t),
         ...(t.state === "missing"
           ? []
           : t.buckets.map((b) => describe(b, s.members))),
@@ -705,16 +820,20 @@ export function AssetView({
     >
       <CardImage card={t.card} size="small" />
       {!s.members && (
-        <span className="qty-badge">{bounds(t, s.atLeast)}</span>
+        <span className={`qty-badge ${goalBadge(t) ? "goal-unmet" : ""}`}>
+          {/* The goal drawn: a card it lists and is not met says how far off. */}
+          {goalBadge(t) ?? bounds(t, s.atLeast)}
+        </span>
       )}
       {s.source && (
         <TileControls
           tile={t}
           source={s.source}
-          // A place missing a card holds none of it to step.
+          // A deck's place missing a card holds none of it to step; a card
+          // the goal asks for and none is held of can be added, from nothing.
           own={
-            editsItself(s.source.type) && !(s.source.type === "place" && t.state === "missing")
-              ? selfTarget(s.source, () => t.count)
+            editsItself(s.source.type) && (lackingGoal(t) || !(s.source.type === "place" && t.state === "missing"))
+              ? selfTarget(s.source, () => (lackingGoal(t) ? 0 : t.count))
               : null
           }
           active={t.state === "missing" ? null : target}
@@ -857,6 +976,27 @@ export function AssetView({
             </select>
           </label>
         )}
+        {hasGoal && (
+          <label className="asset-builds" title="The checklist this is checked against: its goal">
+            Checks
+            <select
+              value={goalId ?? (goalId === null ? "broken" : "")}
+              disabled={!onSetChecks}
+              onChange={async (e) => {
+                if (e.target.value === "broken") return;
+                await onSetChecks?.(owner, e.target.value || null);
+              }}
+            >
+              <option value="">(nothing)</option>
+              {goalId === null && <option value="broken">(no longer exists)</option>}
+              {checklists.map((c) => (
+                <option key={c.id} value={c.id}>
+                  /{c.path.join("/")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
     </div>
   );
 
@@ -879,6 +1019,24 @@ export function AssetView({
             return m;
           },
           onHide: () => onBehind?.(false),
+          onSearch: setBehindQuery,
+          // The goal is the collection's, drawn behind as in front.
+          ...(hasGoal && {
+            goal: {
+              name: goalId ? goalName : null,
+              shown: goalShown,
+              onShown: setGoalShown,
+              need: (oracleId: string) => checked?.need.get(oracleId),
+              tally: checked ? `${checked.held} / ${checked.asked}` : "",
+              // What it lists, searched: a card held as the collection draws
+              // it, one lacking as the goal does.
+              cards: checked
+                ? [...checked.need.keys()].map(
+                    (id) => front.cards.find((t) => t.oracleId === id)?.card ?? checked.lacking.find((t) => t.oracleId === id)!.card,
+                  )
+                : [],
+            },
+          }),
         })}
       </div>
     );
@@ -945,6 +1103,24 @@ export function AssetView({
                 Show not in {node.name}
               </label>
             )}
+            {hasGoal && (
+              <label
+                className="toggle"
+                title={
+                  goalId
+                    ? `Draw ${goalName} against it: short or over outlined, what it lacks behind, dimmed`
+                    : "No goal to draw: choose one in Checks"
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={goalShown && !!goalId}
+                  disabled={!goalId}
+                  onChange={(e) => setGoalShown(e.target.checked)}
+                />
+                Show goal
+              </label>
+            )}
           </div>
           {showFilters && <CardFilters filter={filter} onChange={setFilter} />}
           {queryError && <div className="status error">{queryError}</div>}
@@ -961,6 +1137,17 @@ export function AssetView({
               <span className="label">Built</span>
               <span className="value">
                 {built.held} / {built.asked}
+              </span>
+            </div>
+          )}
+          {checked && (
+            <div
+              className="stat"
+              title={`Copies ${goalName} asks for that this holds${query ? ", among those searched" : ""}`}
+            >
+              <span className="label">Goal</span>
+              <span className="value">
+                {checked.held} / {checked.asked}
               </span>
             </div>
           )}
@@ -1027,13 +1214,19 @@ export function AssetView({
       <div className="scroll">
         {!sections && !error && <div className="empty">Loading…</div>}
         {sections?.length === 0 && <div className="empty">No zones.</div>}
-        {sections?.map((unsorted) => {
+        {drawnSections?.map((unsorted) => {
           // A flat wall in the view's sort; a deck or decklist keeps its own order.
           const s = flat ? { ...unsorted, tiles: sortTiles(unsorted.tiles, sort, sortFlipped) } : unsorted;
-          const key = s.zone ?? "";
+          const key = s.heading?.key ?? s.zone ?? "";
           const limit = shown[key] ?? PAGE;
           return (
-            <section key={key} className="asset-section">
+            <section key={key} className={`asset-section ${s.heading?.rest ? "goal-rest" : ""}`}>
+              {s.heading && (
+                <h2 className="asset-zone">
+                  {s.heading.label}
+                  <span className="asset-zone-count">{s.heading.tally}</span>
+                </h2>
+              )}
               {s.zone && (
                 <h2 className="asset-zone">
                   {ZONE_LABEL[s.zone] ?? s.zone}

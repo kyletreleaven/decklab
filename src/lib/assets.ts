@@ -34,6 +34,8 @@ export interface AssetNode {
    * null when broken — deleted, or by name and not resolved here.
    */
   base?: string | null;
+  /** A collection's goal, the checklist it checks, by id: null when broken. */
+  checks?: string | null;
 }
 
 /** The asset tree, below the root, siblings in order. */
@@ -47,11 +49,16 @@ export async function assetTree(lab: Sql): Promise<AssetNode[]> {
     filters: string | null;
     has_base: number;
     base_id: string | null;
+    has_checks: number;
+    checks_id: string | null;
   }>(
     // No order of their own: by name, as a reader expects.
     `SELECT a.id, a.parent_id, a.name, a.type, a.query, a.filters,
-            r.asset_id IS NOT NULL AS has_base, r.target_id AS base_id
-       FROM assets a LEFT JOIN asset_refs r ON r.asset_id = a.id AND r.role = 'base'
+            r.asset_id IS NOT NULL AS has_base, r.target_id AS base_id,
+            c.asset_id IS NOT NULL AS has_checks, c.target_id AS checks_id
+       FROM assets a
+       LEFT JOIN asset_refs r ON r.asset_id = a.id AND r.role = 'base'
+       LEFT JOIN asset_refs c ON c.asset_id = a.id AND c.role = 'checks'
       WHERE a.id <> 'root' ORDER BY a.name COLLATE NOCASE, a.name`,
   );
   const byParent = new Map<string, typeof rows>();
@@ -70,6 +77,7 @@ export async function assetTree(lab: Sql): Promise<AssetNode[]> {
         ...(r.filters !== null && { filters: filtersOfColumn(r.filters) }),
         // A by-name base (`&`) is not resolved yet: shown broken, as a deleted one.
         ...(r.has_base ? { base: r.base_id } : r.type === "filtered collection" && { base: null }),
+        ...(r.has_checks ? { checks: r.checks_id } : {}),
       };
     });
   return build("root", []);
@@ -676,13 +684,20 @@ export async function convertAsset(lab: Sql, id: string, to: AssetType, at = new
     const what = clash.owner === "deck" ? "a place" : clash.role === "side" ? "a checklist" : "an exact checklist";
     throw new AssetError(`Cannot convert: it is the ${clash.role} zone of ${clash.owner} “${clash.name}”, which must be ${what}.`);
   }
-  // A checklist is checked on a collection; a folder is none.
-  if (to === "folder") {
-    const [on] = await lab.select<{ name: string }>(
-      "SELECT a.name FROM asset_refs r JOIN assets a ON a.id = r.asset_id WHERE r.target_id = $1 AND r.role = 'on'",
+  // A collection checks a checklist: neither end may stop being one.
+  if (!isA(to, "collection")) {
+    const [checks] = await lab.select<{ name: string }>(
+      "SELECT a.name FROM asset_refs r JOIN assets a ON a.id = r.target_id WHERE r.asset_id = $1 AND r.role = 'checks'",
       [id],
     );
-    if (on) throw new AssetError(`Cannot convert: checklist “${on.name}” is checked on it, and a folder holds nothing.`);
+    if (checks) throw new AssetError(`Cannot convert: it checks “${checks.name}”, and only a collection checks a checklist.`);
+  }
+  if (to !== "checklist" && to !== "exact checklist") {
+    const [by] = await lab.select<{ name: string }>(
+      "SELECT a.name FROM asset_refs r JOIN assets a ON a.id = r.asset_id WHERE r.target_id = $1 AND r.role = 'checks'",
+      [id],
+    );
+    if (by) throw new AssetError(`Cannot convert: “${by.name}” checks it, and only a checklist is checked.`);
   }
   await lab.execute("UPDATE assets SET type = $2, updated_at = $3 WHERE id = $1", [id, to, at]);
 }
@@ -929,32 +944,119 @@ export async function builtContents(
     const a = asked.find((z) => z.zone === zone);
     const h = held.find((z) => z.zone === zone);
     if (!a && !h) continue;
-    const heldBy = new Map((h?.tiles ?? []).map((t) => [t.oracleId, t]));
-    const tiles: Tile[] = [];
-    let askedN = 0;
-    let heldN = 0;
-    for (const want of a?.tiles ?? []) {
-      const have = heldBy.get(want.oracleId);
-      heldBy.delete(want.oracleId);
-      const has = have?.count ?? 0;
-      const there = Math.min(has, want.count);
-      askedN += want.count;
-      heldN += there;
-      if (there > 0) tiles.push({ ...have!, count: there, state: "held" });
-      if (want.count > has) tiles.push({ ...want, count: want.count - has, state: "missing" });
-      if (has > want.count) tiles.push({ ...have!, count: has - want.count, state: "extra" });
-    }
-    for (const have of heldBy.values()) tiles.push({ ...have, state: "extra" });
     out.push({
       zone,
       ...(h?.target && { target: h.target }),
-      tiles: tiles.sort((x, y) => x.card.name.localeCompare(y.card.name)),
-      asked: askedN,
-      held: heldN,
+      ...checkAgainst(a?.tiles ?? [], h?.tiles ?? []),
       exact: a?.target?.type !== "checklist",
     });
   }
   return out;
+}
+
+/**
+ * A deck's zone, checked against its decklist's, a card at a time: each
+ * card's copies split into runs — held, missing, extra — so a tile is never
+ * partly there. Cards the zone asks for nowhere are extras.
+ */
+function checkAgainst(asked: Tile[], held: Tile[]): { tiles: Tile[]; asked: number; held: number } {
+  const heldBy = new Map(held.map((t) => [t.oracleId, t]));
+  const tiles: Tile[] = [];
+  let askedN = 0;
+  let heldN = 0;
+  for (const want of asked) {
+    const have = heldBy.get(want.oracleId);
+    heldBy.delete(want.oracleId);
+    const has = have?.count ?? 0;
+    const there = Math.min(has, want.count);
+    askedN += want.count;
+    heldN += there;
+    if (there > 0) tiles.push({ ...have!, count: there, state: "held" });
+    if (want.count > has) tiles.push({ ...want, count: want.count - has, state: "missing" });
+    if (has > want.count) tiles.push({ ...have!, count: has - want.count, state: "extra" });
+  }
+  for (const have of heldBy.values()) tiles.push({ ...have, state: "extra" });
+  return { tiles: tiles.sort((x, y) => x.card.name.localeCompare(y.card.name)), asked: askedN, held: heldN };
+}
+
+/** A collection checked against its goal, for drawing (`checkedContents`). */
+export interface Checked {
+  /** What the goal asks of each card it lists, by oracle id. */
+  need: Map<string, number>;
+  exact: boolean;
+  /** Copies asked for, and how many of them are held: the progress. */
+  asked: number;
+  held: number;
+  /** What the goal asks and none is held of: drawn behind, dimmed and outlined. */
+  lacking: Tile[];
+}
+
+/**
+ * A collection checked against the checklist it `checks`
+ * (docs/inventory/goals.md → *A collection checks a checklist*), at card
+ * grain: `held`, its own tiles, against the checklist's, searched alike.
+ * Null when the goal is not a checklist any more.
+ */
+export async function checkedContents(
+  lab: Sql,
+  store: Sql,
+  checklistId: string,
+  held: Tile[],
+  { query, layers = [scryfallLayer(store)] }: { query?: string; layers?: Layer[] } = {},
+): Promise<Checked | null> {
+  const [goal] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [checklistId]);
+  if (goal?.type !== "checklist" && goal?.type !== "exact checklist") return null;
+  const asked = await lineContents(lab, store, checklistId, { by: "card", query, layers });
+  const has = new Map<string, number>();
+  for (const t of held) has.set(t.oracleId, (has.get(t.oracleId) ?? 0) + t.count);
+  let askedN = 0;
+  let heldN = 0;
+  for (const want of asked) {
+    askedN += want.count;
+    heldN += Math.min(has.get(want.oracleId) ?? 0, want.count);
+  }
+  return {
+    need: new Map(asked.map((t) => [t.oracleId, t.count])),
+    exact: goal.type === "exact checklist",
+    asked: askedN,
+    held: heldN,
+    lacking: asked.filter((t) => !has.has(t.oracleId)).map((t) => ({ ...t, state: "missing" as const })),
+  };
+}
+
+/**
+ * Whether a tile misses its goal: short of what it asks, or — an exact
+ * goal only — over it, or not asked for at all. An at-least goal says
+ * nothing of what it does not list.
+ */
+export function missesGoal(checked: Checked, oracleId: string, count: number): "short" | "over" | null {
+  const need = checked.need.get(oracleId);
+  if (need === undefined) return checked.exact ? "over" : null;
+  if (count < need) return "short";
+  if (checked.exact && count > need) return "over";
+  return null;
+}
+
+/**
+ * Point a collection at the checklist it checks, or at none. Any
+ * collection: a place, a sum, a deck, a filtered collection — so *Paper:
+ * Wishlist* is a filtered Paper checking the wishlist.
+ */
+export async function setChecks(lab: Sql, id: string, checklistId: string | null, at = new Date().toISOString()): Promise<void> {
+  const [me] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [id]);
+  if (!me || !isA(me.type, "collection")) throw new AssetError("Only a collection checks a checklist.");
+  if (checklistId !== null) {
+    const [goal] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [checklistId]);
+    if (goal?.type !== "checklist" && goal?.type !== "exact checklist") throw new AssetError("A collection checks a checklist.");
+  }
+  await lab.execute("DELETE FROM asset_refs WHERE asset_id = $1 AND role = 'checks'", [id]);
+  if (checklistId !== null) {
+    await lab.execute(
+      "INSERT INTO asset_refs (asset_id, role, target_id, path, rooted, facets) VALUES ($1, 'checks', $2, NULL, 1, '')",
+      [id, checklistId],
+    );
+  }
+  await lab.execute("UPDATE assets SET updated_at = $2 WHERE id = $1", [id, at]);
 }
 
 /**

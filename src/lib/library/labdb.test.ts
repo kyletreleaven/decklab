@@ -54,6 +54,7 @@ condition = "condition"
 [[asset]]
 path = '/Binders/"St. Louis"'
 type = "place"
+checks = '/Decks/Izzet/maybe'
 storage = "binder"
 created = 2026-03-01T14:02:11.000Z
 updated = 2026-03-01T14:02:11.000Z
@@ -82,7 +83,6 @@ side = '&/Sideboards/current'
 [[asset]]
 path = '/Decks/Izzet/maybe'
 type = "checklist"
-on = '/Binders/"St. Louis"'
 created = 2026-03-01T14:02:11.000Z
 updated = 2026-03-01T14:02:11.000Z
 cards = [
@@ -184,7 +184,7 @@ describe("the lab database, against library file version 5", () => {
     db.prepare("UPDATE assets SET name = 'Shared core' WHERE name = 'main'").run();
     const text = dumpV5(await readLab(sqlOver(db), sqlOver(cards)));
     expect(text).toContain("main = 'Shared core'");
-    expect(text).toContain(`on = '/Binders/"St. Louis"'`);
+    expect(text).toContain(`checks = '/Decks/Izzet/maybe'`);
   });
 
   it("says which card from a name, a printing or an oracle id, and fills the rest in", async () => {

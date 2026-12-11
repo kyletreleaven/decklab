@@ -21,6 +21,7 @@ digging, then read *Traps* for the patterns that have produced bugs before.
 | [008](008-sol-ring-by-name-is-ambiguous.md) | fixed, not yet committed | "Sol Ring" by name is refused as naming more than one card |
 | [009](009-a-name-fetched-once-a-line.md) | fixed, not yet committed | A card named on several lines is asked of Scryfall once a line |
 | [010](010-dump-of-a-color-search-does-not-load.md) | fixed, not yet committed | A dump with a saved color search does not load |
+| [011](011-goal-misses-in-set-cards-with-all-magic-behind.md) | open · cause found | With All Magic behind, an `in:<set>` search leaves the goal's section short |
 
 ## Writing a report
 

@@ -392,6 +392,12 @@ export function PoolPanel({
     [effective, within],
   );
   const effectiveKey = JSON.stringify(searched);
+  // Told to the asset in front, which narrows its goal alike.
+  const onSearch = behind?.onSearch;
+  useEffect(() => {
+    onSearch?.(toScryfallQuery(searched).trim());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveKey, onSearch]);
   /**
    * Oracle ids in the lit set — everything else recedes.
    *
@@ -445,6 +451,10 @@ export function PoolPanel({
   const offersGrain = grainToggle && drawn === "universe";
   const grain = offersGrain ? chosenGrain : "cards";
   const inFront = useMemo(() => behind?.tilesAt(grain), [behind, grain]);
+  /** The asset in front's goal, when drawn. */
+  const goal = behind?.goal?.shown && behind.goal.name ? behind.goal : null;
+  /** What the goal asks of a card the asset in front lacks: its badge, `0/n`. */
+  const lacks = (oracleId: string) => goal?.need(oracleId);
   // Cards whose leading tiles are drawn, this render.
   const led = new Set<string>();
 
@@ -600,6 +610,35 @@ export function PoolPanel({
     [rows, shown, activePrintings, grain],
   );
   const hasMore = shown < rows.length || !exhausted;
+
+  /**
+   * What the wall draws, in sections when the goal is drawn at card grain:
+   * what it lists first, held or not, then — past a rule — the rest of All
+   * Magic without them. At printing grain a row is a printing, and the goal
+   * asks of cards: one section, the badges saying it.
+   */
+  const wallSections: { key: string; heading?: ReactNode; rule?: boolean; rows: typeof visible }[] = (() => {
+    if (!goal || grain !== "cards") return [{ key: "all", rows: visible }];
+    const listed = new Set(goal.cards.map((c) => c.oracleId));
+    return [
+      {
+        key: "goal",
+        heading: (
+          <h2 className="asset-zone">
+            {goal.name}
+            <span className="asset-zone-count">{goal.tally}</span>
+          </h2>
+        ),
+        rows: goal.cards.map((card): Row => ({ kind: "card", key: `goal:${card.oracleId}`, card })),
+      },
+      {
+        key: "rest",
+        rule: true,
+        heading: <h2 className="asset-zone">Not on {goal.name}</h2>,
+        rows: visible.filter((row) => !listed.has(row.card.oracleId)),
+      },
+    ];
+  })();
 
   /**
    * Cards / unique / estimated value.
@@ -978,6 +1017,24 @@ export function PoolPanel({
             Show not in {behind.name}
           </label>
         )}
+        {behind?.goal && (
+          <label
+            className="toggle"
+            title={
+              behind.goal.name
+                ? `Draw ${behind.goal.name} against ${behind.name}: short or over outlined, and what it lacks`
+                : "No goal to draw: choose one in Checks"
+            }
+          >
+            <input
+              type="checkbox"
+              checked={behind.goal.shown && !!behind.goal.name}
+              disabled={!behind.goal.name}
+              onChange={(e) => behind.goal!.onShown(e.target.checked)}
+            />
+            Show goal
+          </label>
+        )}
 
         {/* Narrows the drawn set to what you own. Offered by the deck pool,
             where you build from your cards; not by the collection pool, where
@@ -1063,8 +1120,12 @@ export function PoolPanel({
         )}
 
         {layout === "wall" ? (
+        <>
+        {wallSections.map((sec) => (
+        <div key={sec.key} className={sec.rule ? "goal-rule" : undefined}>
+        {sec.heading}
         <div className="card-grid">
-          {visible.flatMap((row) => {
+          {sec.rows.flatMap((row) => {
             const card = row.card;
             // An asset drawn in front: its tiles take All Magic's place wherever
             // it has presence (docs/inventory/buckets.md → *Drawing an asset against All
@@ -1114,6 +1175,7 @@ export function PoolPanel({
                 title={[
                   card.name,
                   dimmed && `not in ${behind?.name ?? lit!.name}`,
+                  dimmed && lacks(card.oracleId) !== undefined && `${goal!.name} asks for ${lacks(card.oracleId)}; none here`,
                   // Double-click adds, which is otherwise undiscoverable — and
                   // where it lands is exactly the thing that differs between
                   // this grid and the card panel.
@@ -1175,6 +1237,10 @@ export function PoolPanel({
                 {/* How many are already in the destination — distinct from the
                     dimming, which is about the active collection. */}
                 {counts && count > 0 && <span className="qty-badge">{count}×</span>}
+                {/* The goal drawn: a card it asks for and the asset lacks. */}
+                {dimmed && lacks(card.oracleId) !== undefined && (
+                  <span className="qty-badge goal-unmet">0/{lacks(card.oracleId)}</span>
+                )}
                 {row.kind === "item" && row.item.finish !== "nonfoil" && (
                   <span className="finish-badge">{row.item.finish}</span>
                 )}
@@ -1182,8 +1248,14 @@ export function PoolPanel({
             ];
           })}
         </div>
+        </div>
+        ))}
+        </>
         ) : (
-          visible.map((row) => {
+          // In sections as the wall is: a heading, and a rule before the rest.
+          wallSections.flatMap((sec) => [
+            ...(sec.heading ? [<div key={`head:${sec.key}`} className={sec.rule ? "goal-rule" : undefined}>{sec.heading}</div>] : []),
+            ...sec.rows.map((row) => {
             const card = row.card;
             const dimmed = behind
               ? !behind.present.has(card.oracleId)
@@ -1264,7 +1336,7 @@ export function PoolPanel({
                 ))}
               </div>
             );
-          })
+          })])
         )}
 
         {hasMore && (
@@ -1287,4 +1359,30 @@ export interface Behind {
   tilesAt: (grain: "cards" | "printings") => Map<string, ReactNode[]>;
   /** Back to the asset alone. */
   onHide: () => void;
+  /**
+   * The search as it changes, the whole of it: the asset in front checks its
+   * goal against what is searched here, as it would against its own.
+   */
+  onSearch?: (query: string) => void;
+  /**
+   * The asset's goal, where it has one to have: *Show goal* here as on its
+   * own wall, and, drawn, a tile it lacks — dimmed, the goal asking for it —
+   * outlined. Its own tiles in front outline themselves.
+   */
+  goal?: {
+    /** Null when it checks nothing yet: the checkbox shown, disabled. */
+    name: string | null;
+    shown: boolean;
+    onShown: (on: boolean) => void;
+    /** What the goal asks of this card; undefined when it does not list it. */
+    need: (oracleId: string) => number | undefined;
+    /** Its progress, for its heading: `held / asked`. */
+    tally: string;
+    /**
+     * The cards it lists, searched, a card each: drawn first, then the
+     * stream without them (docs/inventory/asset-tree.md → *Sources and
+     * targets*).
+     */
+    cards: Card[];
+  };
 }

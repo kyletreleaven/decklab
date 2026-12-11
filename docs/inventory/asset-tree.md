@@ -78,11 +78,30 @@ owner, rooted otherwise. The same tables, for the library file, are in
 - **Pinning happens as you type.** No set by that name is an error, or an
   offer to create one. Two sets by that name: take the nearest or ask, then
   render enough path to tell them apart. A pinned set later deleted shows as
-  broken, like Excel's `#REF!`, rather than matching nothing.
+  broken, like Excel's `#REF!`, rather than matching nothing (*Deleting
+  what is referred to*, below).
 - **`&` is for what pinning cannot do**: a set that does not exist yet, and
   `cmdr`'s open definitions (`<<`), where several definitions add to one name.
 - **The token says which references a rename rewrites**: pinned ones are
   rewritten, `&` ones never are. None needs an identifier.
+
+**Deleting what is referred to.** A derived asset breaks; it does not hold
+its source hostage. Deleting an asset turns every pinned reference to it
+into a by-name one to the path it had: `base = '/Binders/Red'` becomes
+`base = '&/Binders/Red'`.
+
+- **Broken by construction.** A by-name reference to nothing is already
+  allowed, and already means *not there*: the file writes it as it is, a
+  dump still loads, and the reference keeps saying what it pointed at.
+- **Shown broken** wherever it is used: a filtered asset's error instead of
+  its wall, *(no longer exists)* in *Checks* and *Builds*.
+- **Mended by name.** Something made later at that path is picked up, as
+  `&` always does; repointing it pins it again.
+- **Which references break:** those saying what an asset is derived from or
+  checked against — a filtered asset's `base`, a collection's `checks`, a
+  deck's `list`, a `shows`, an arrangement's `of`. **Which still refuse:** a
+  decklist's or deck's zones, its own parts, without which it is not
+  coherent. Deleting the zone's owner takes the zone with it, as ever.
 
 **Facets: implicit assets.** Some assets come with every asset of a type:
 derived, never stored, never made by hand. They are **facets** of their
@@ -128,7 +147,8 @@ sets them. Unlike a facet it is stored and made by hand.
 - **The base is a reference**, like a goal's decklist: an id in the
   database, a path in a dump, rewritten when the base moves or is renamed.
   Position means nothing, so a filtered asset moved elsewhere keeps its base.
-  A deleted base leaves it broken, like a pinned reference, not deleted with
+  A deleted base leaves it broken, not deleted with it (*Deleting what is
+  referred to*). **Today** the delete is refused while anything searches
   it.
 - **It draws the base, narrowed**, so its grain and counts are the base's:
   a filtered place has counts at printing grain, a filtered pool is
@@ -193,13 +213,28 @@ or neither:
   member, a pool. A source gives membership only. Copies are drawn from a
   place or from All Magic, never from a goal.
 - **The goal** is a checklist the view is checked against, and its bounds
-  are what count. Both checkboxes on draws their union. Only a deck checked
-  against the decklist it builds has a goal so far; disabled elsewhere.
+  are what count. Both checkboxes on draws their union. It is the
+  collection's own, stored — what it `checks`, or the decklist a deck
+  builds ([`goals.md`](goals.md) → *A collection checks a checklist*);
+  the checkbox only says whether it is drawn, and is disabled where there
+  is none.
 
-**Drawn on two axes.** **Dim**: not in the view. **Outlined**: the goal is
-not met, short or over, in front or behind. A tile the view satisfies
-loses its outline. Behind, an outlined tile with `+` is one to fetch, and
-one without is one to buy.
+**Drawn as fg ∪ bg ∪ goal, in sections.** Each card is drawn by which of
+the three it is in:
+
+- **Sections, with the goal drawn:** what the goal lists first, held or
+  not, under its name and progress; then, past a rule, the rest of fg ∪
+  bg. An exact goal's rest is over it, and its heading says so.
+- **Dim:** not in the view (fg).
+- **`held/asked` badge,** in the warning colour: a card the goal lists and
+  the view does not meet, short or over. A met one has its count as ever.
+- **`+`:** whether a source (bg) can supply it. In the goal's section, a
+  dimmed card with `+` is one to fetch, one without one to buy. With no bg,
+  a place's own `+` still adds one.
+
+This replaced an outline on every tile missing the goal: once the goal has
+its own section, position says what the outline did, and the badge says
+how far off.
 
 **A tile hands over the bucket it stands for**, whole: printing, finish,
 attributes, as the source has them. From All Magic or a query pool that is
@@ -253,8 +288,12 @@ sum, active's alone. (This replaced *the asset's own alone*, written when a
 tile had one set: once active's set is named, a behind card offering it is
 no longer ambiguous.)
 
-**Built:** both sets on tiles and in the detail's buckets. **Not yet:** the
-source and goal checkboxes; a sum on either side of a move.
+**Built:** both sets on tiles and in the detail's buckets; *Show source*
+(as *Show not in*) for All Magic alone, and *Show goal* for a collection
+that `checks` one, in sections, with All Magic behind or not; at Printings,
+one section, the badges saying it. **Not yet:** any other source; a sum on
+either side of a move — so behind a sum, a lacking card has no `+` and
+reads as one to buy, though All Magic could supply it.
 
 **How an asset is drawn**, so a tile can always say which bucket it is:
 
