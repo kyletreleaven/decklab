@@ -1858,6 +1858,16 @@ a.external:hover {
   color: var(--danger);
 }
 
+/* A greyed item keeps its reason, on a wrapper: a disabled button shows no title. */
+.context-menu .hint-wrap {
+  display: block;
+}
+
+.context-menu button:disabled {
+  color: var(--text-faint);
+  background: transparent;
+}
+
 .context-menu-divider {
   height: 1px;
   margin: 4px 2px;

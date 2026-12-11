@@ -148,6 +148,11 @@ sets them. Unlike a facet it is stored and made by hand.
   *Filtered*; *Rename to search* names it after its saved search, as for a
   query pool. A child naming its parent is fine: it is a definition
   referring to its *children* that the folder rule forbids.
+- **Rebased from the tree.** With a search open, *Set as base* on a pool
+  or collection points it there, its search kept and its type following
+  the base; on All Magic it takes the base away. Greyed, with the reason,
+  where the base would come back round to it. Its view names its base,
+  *search of /Binders/Red*, unless that is All Magic.
 
 **Built:** both types, in the lab schema and the library file; *Filter
 asset*; the view, with *Save*, *Revert*, *Save as…* and *Rename to

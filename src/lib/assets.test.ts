@@ -16,6 +16,8 @@ import {
   createQueryPool,
   filterAsset,
   filteredRoot,
+  setBase,
+  baseRefusal,
   type AssetNode,
   nameAfterSearch,
   deckContents,
@@ -354,6 +356,28 @@ describe("the lab's assets, for display", () => {
     const after = (await assetTree(sqlOver(db))).find((n) => n.id === elsewhere)!;
     expect(after).toMatchObject({ type: "filtered collection", base: null });
     expect(filteredRoot(after, byId)).toBeNull();
+  });
+
+  it("sets a search's base, its type following, never round to itself", async () => {
+    const red = await find("Binders/Red");
+    const pool = await createAsset(sqlOver(db), "root", "list pool", { name: "Ramp" });
+    const s = await createQueryPool(sqlOver(db), "root", "t:elf");
+    const t = await createQueryPool(sqlOver(db), "root", "mv<=2", { of: s });
+    const node = async (id: string) => (await assetTree(sqlOver(db))).find((n) => n.id === id)!;
+    await setBase(sqlOver(db), s, red);
+    expect(await node(s)).toMatchObject({ type: "filtered collection", base: red, query: "t:elf" });
+    await setBase(sqlOver(db), s, pool);
+    expect(await node(s)).toMatchObject({ type: "query pool", base: pool });
+    // All Magic: no base.
+    await setBase(sqlOver(db), s, null);
+    expect((await node(s)).base).toBeUndefined();
+    await expect(setBase(sqlOver(db), s, s)).rejects.toThrow(/itself/);
+    await expect(setBase(sqlOver(db), s, t)).rejects.toThrow(/itself/);
+    await expect(setBase(sqlOver(db), red, pool)).rejects.toThrow(/Only a search/);
+    const byId = new Map((await assetTree(sqlOver(db))).map((n) => [n.id, n]));
+    expect(baseRefusal(byId.get(s)!, byId.get(t)!, byId)).toBe("mv<=2 searches t:elf");
+    expect(baseRefusal(byId.get(s)!, byId.get(pool)!, byId)).toBeNull();
+    expect(baseRefusal(byId.get(s)!, null, byId)).toBeNull();
   });
 
   it("names a query pool after its whole saved search, filters and all, on asking", async () => {

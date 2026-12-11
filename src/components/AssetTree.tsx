@@ -69,6 +69,8 @@ interface Menu {
   x: number;
   y: number;
   node: AssetNode | null;
+  /** All Magic's: built in, so *Set as base* alone. */
+  universe?: boolean;
 }
 
 /** Where a drag would land: an asset to become its child, or the top. */
@@ -98,6 +100,7 @@ export function AssetTree({
   onMove,
   onBuildDeck,
   onFilter,
+  rebasing,
   onConvert,
   targetId,
   onTarget,
@@ -119,6 +122,16 @@ export function AssetTree({
   onBuildDeck: (decklist: AssetNode) => Promise<string | null>;
   /** Makes an empty search of a pool or collection, as its child, and opens it. */
   onFilter: (node: AssetNode) => Promise<void>;
+  /**
+   * The open view, when it is a search: *Set as base* on a pool or
+   * collection — or All Magic, null — points it there. `refusal` says why
+   * not, greying the item. Absent, no *Set as base*.
+   */
+  rebasing?: {
+    name: string;
+    refusal: (node: AssetNode | null) => string | null;
+    onSetBase: (node: AssetNode | null) => void;
+  };
   /** Changes `node`'s type: lines kept, read anew. */
   onConvert: (node: AssetNode, to: AssetType) => Promise<void>;
   /** The asset `+` adds to, wherever you are: a list pool, for now. */
@@ -383,7 +396,16 @@ export function AssetTree({
           +
         </button>
       </div>
-      {children}
+      {/* The built-in entries — All Magic — whose only menu is *Set as base*, while a search is open. */}
+      <div
+        onContextMenu={(e) => {
+          if (!rebasing) return;
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY, node: null, universe: true });
+        }}
+      >
+        {children}
+      </div>
       {nodes.length === 0 && <div className="nav-empty">No assets yet.</div>}
       <div role="tree">{rows(nodes, 0)}</div>
       {menu && (
@@ -393,7 +415,28 @@ export function AssetTree({
           style={{ left: menu.x, top: menu.y }}
           role="menu"
         >
-          {CREATABLE.map((type) => (
+          {rebasing && (menu.universe || (menu.node && (isA(menu.node.type, "collection") || isA(menu.node.type, "pool")))) && (() => {
+            const node = menu.universe ? null : menu.node;
+            const why = rebasing.refusal(node);
+            return (
+              <>
+                <span className="hint-wrap" title={why ?? `“${rebasing.name}” searches ${node?.name ?? "All Magic"} instead`}>
+                  <button
+                    role="menuitem"
+                    disabled={!!why}
+                    onClick={() => {
+                      setMenu(null);
+                      rebasing.onSetBase(node);
+                    }}
+                  >
+                    Set as base
+                  </button>
+                </span>
+                {!menu.universe && <div className="context-menu-divider" />}
+              </>
+            );
+          })()}
+          {!menu.universe && CREATABLE.map((type) => (
             <button
               key={type}
               role="menuitem"

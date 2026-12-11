@@ -27,6 +27,8 @@ import {
   createQueryPool,
   filterAsset,
   filteredRoot,
+  baseRefusal,
+  setBase,
   deleteAsset,
   moveAsset,
   newDeckFrom,
@@ -345,6 +347,17 @@ export default function App() {
     // A deck searched is its zones summed: a filtered collection has one wall.
     const root = r.root?.type === "deck" ? { ...r.root, type: "sum" as const } : r.root;
     return { root, base, within: r.searches.slice(0, -1).filter(Boolean).map((q) => `(${q})`).join(" ") };
+  }, [currentAsset, assetsById]);
+  /** *Set as base* in the tree, while a search is open: what it searches, changed in place. */
+  const rebasing = useMemo(() => {
+    const open = currentAsset;
+    if (open?.type !== "query pool" && open?.type !== "filtered collection") return undefined;
+    return {
+      name: open.name,
+      refusal: (node: AssetNode | null) => baseRefusal(open, node, assetsById),
+      onSetBase: (node: AssetNode | null) => void editTree(() => setBase(labSql, open.id, node?.id ?? null)),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentAsset, assetsById]);
   /** What the open asset's view draws: itself, or what it searches. */
   const drawnAsset = filtered?.root ?? currentAsset;
@@ -892,6 +905,7 @@ export default function App() {
               onMove={moveTo}
               onBuildDeck={buildDeck}
               onFilter={filterIn}
+              rebasing={rebasing}
               onConvert={convert}
               targetId={labTarget?.id ?? null}
               onTarget={(node) => setLabTargetId(node?.id ?? null)}
@@ -1180,6 +1194,7 @@ export default function App() {
             grainToggle
             refreshKey={refreshKey}
             within={filtered.within}
+            searchOf={filtered.base?.path}
             queryPool={keepSearch(currentAsset)}
           />
         )}

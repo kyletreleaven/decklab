@@ -552,6 +552,60 @@ const FALLBACK_NAME: Record<string, string> = {
 };
 
 /**
+ * Why `candidate` cannot be `asset`'s base, or null if it can: it is not a
+ * pool or collection, or it is `asset`, or its own bases lead back to it.
+ * `candidate` null is All Magic, always fine. For the menu, which greys
+ * what `setBase` would refuse.
+ */
+export function baseRefusal(
+  asset: AssetNode,
+  candidate: AssetNode | null,
+  byId: ReadonlyMap<string, AssetNode>,
+): string | null {
+  if (!candidate) return null;
+  if (!isA(candidate.type, "pool") && !isA(candidate.type, "collection")) return "Only a pool or a collection can be searched";
+  for (let at: AssetNode | undefined = candidate, n = 0; at && n <= byId.size; n++) {
+    if (at.id === asset.id) return at === candidate ? "A search cannot search itself" : `${candidate.name} searches ${asset.name}`;
+    at = at.base ? byId.get(at.base) : undefined;
+  }
+  return null;
+}
+
+/**
+ * Point a search at another base — a pool, a collection, or null for All
+ * Magic — keeping its search. Its type follows the base: a pool's or All
+ * Magic's search is a query pool, a collection's a filtered collection.
+ */
+export async function setBase(lab: Sql, id: string, baseId: string | null, at = new Date().toISOString()): Promise<void> {
+  const [me] = await lab.select<{ type: string }>("SELECT type FROM assets WHERE id = $1", [id]);
+  if (me?.type !== "query pool" && me?.type !== "filtered collection") throw new AssetError("Only a search has a base.");
+  let type: "query pool" | "filtered collection" = "query pool";
+  if (baseId !== null) {
+    // Down the candidate's chain: never back to this one.
+    for (let k: string | null = baseId, n = 0; k !== null; n++) {
+      if (k === id || n > 10_000) throw new AssetError("A search cannot search itself, even through others.");
+      const [r]: { target_id: string | null }[] = await lab.select<{ target_id: string | null }>(
+        "SELECT target_id FROM asset_refs WHERE asset_id = $1 AND role = 'base'",
+        [k],
+      );
+      k = r?.target_id ?? null;
+    }
+    const [base] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [baseId]);
+    if (!base) throw new AssetError("No such asset to search.");
+    if (isA(base.type, "collection")) type = "filtered collection";
+    else if (!isA(base.type, "pool")) throw new AssetError("Only a pool or a collection can be searched.");
+  }
+  await lab.execute("DELETE FROM asset_refs WHERE asset_id = $1 AND role = 'base'", [id]);
+  if (baseId !== null) {
+    await lab.execute(
+      "INSERT INTO asset_refs (asset_id, role, target_id, path, rooted, facets) VALUES ($1, 'base', $2, NULL, 1, '')",
+      [id, baseId],
+    );
+  }
+  await lab.execute("UPDATE assets SET type = $2, updated_at = $3 WHERE id = $1", [id, type, at]);
+}
+
+/**
  * *Filter asset*: a search of `baseId` as its child, empty, to be typed.
  * Returns its id.
  */

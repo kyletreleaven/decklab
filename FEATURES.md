@@ -189,7 +189,8 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   it kept as its child, opened empty to be typed and saved. A collection's
   keeps its counts and its buttons, editing the collection itself; a
   pool's is a query pool with a base. Chains allowed; a deleted base shows
-  broken
+  broken. *Set as base* in the tree, All Magic's included, repoints the
+  open one
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are

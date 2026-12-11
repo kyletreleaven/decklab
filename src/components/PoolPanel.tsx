@@ -153,6 +153,7 @@ export function PoolPanel({
   onSaveSearch,
   queryPool,
   within,
+  searchOf,
   initialFilter = {},
   activePrintings = {},
   compact = false,
@@ -258,6 +259,8 @@ export function PoolPanel({
    * within, and never part of what it keeps.
    */
   within?: string;
+  /** A query pool's base's path, when it has one: shown above the search. */
+  searchOf?: string[];
   /** The search a panel starts with, before any is retained: a query pool's own. */
   initialFilter?: CardFilter;
   /**
@@ -793,6 +796,13 @@ export function PoolPanel({
 
   return (
     <div className="pool">
+      {/* A query pool of a pool: which, as a filtered collection's view says it. */}
+      {searchOf && (
+        <div className="toolbar">
+          <h1>{queryPool?.name}</h1>
+          <span className="asset-view-path">search of /{searchOf.join("/")}</span>
+        </div>
+      )}
       {manage && (
         <div className="toolbar">
           {editingName ? (
