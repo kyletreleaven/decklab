@@ -276,23 +276,20 @@ and its row can lead them, but under another sort they scatter, and where
 the row goes is open. Where else to offer the toggle, or not, is open too:
 query pools and the deck builder's pool are candidates.
 
-**A third mode, Matches** (design, not built): one row per card, drawn
-with a printing that matched — Scryfall's own *some printing* answer, the
-same `unique=cards` request as Cards. It differs from Cards in what an
-asset in front puts on a row, not in what All Magic draws:
-
-| Mode | Rows | An asset's copies on a card's row |
-| --- | --- | --- |
-| **Cards** | one per card | all of them, projected to the card |
-| **Printings** | one per printing | those recorded there; unrecorded lead the card |
-| **Matches** | one per card, as a matching printing | those that might match: recorded at a printing the search matches, and unrecorded |
-
-So `s:m10` at Matches finds what *might* be from M10 a row a card — a Bolt
-recorded as M11 left out — which Cards cannot and Printings does a row a
-printing. Whether a recorded copy matches is answered locally, each held
-printing being in the store: no request beyond the search. **Unverified:**
-that a `unique=cards` row is a printing that matched, as `prefer:`
-suggests; one contract request settles it.
+**A third mode, Matches** — not a grain. It keeps the printing, so it is
+printing grain, but draws one printing a card, chosen by the search: a
+selection, not a projection. The toggle offers it beside Cards and
+Printings for convenience. A candidate per card, as a printing that
+matched — neither the card unbound nor every printing, but *some* printing
+that satisfies the search, which is Scryfall's own answer: the same
+`unique=cards` request as Cards, each result a printing that matched
+(`scryfall.contract.test.ts` → *draws a unique=cards row as a printing
+that matched the search*). Behind an asset, `s:m10` at Matches finds what
+*might* be from M10, a candidate per card — a Bolt recorded as M11 left out
+— which Cards cannot, and Printings does a candidate per printing (*Drawing
+an asset against All Magic* → *Candidates*). Whether a recorded copy
+matches is answered locally, each held printing being in the store: no
+request beyond the search.
 
 ### Drawing an asset against All Magic
 
@@ -307,6 +304,26 @@ rules above, not two sources merged:
    Magic's place, in All Magic's order. Everything else is All Magic,
    dimmed.
 4. **Draw** by the asset's own display rules ([`asset-tree.md`](asset-tree.md) → *Sources and targets*).
+
+**Candidates.** What All Magic draws — a card or a printing, by the toggle —
+is a **candidate**: something you might add, as a deck's pool is its
+candidates ([`cmdr.md`](../cmdr.md) → *Candidate and decision*). The rule is
+the same in every mode: **a copy that fits a candidate takes its place;**
+**a candidate nothing fits is drawn as All Magic's, dimmed.** Only *fits*
+changes:
+
+| Mode | A candidate is | A copy fits it when |
+| --- | --- | --- |
+| **Cards** | a card, no printing | it is that card |
+| **Printings** | a printing | it is recorded at that printing; unrecorded, it leads the card's first |
+| **Matches** | a card, as a printing that matched | it is that card, and its printing matches the search or went unrecorded |
+
+So at Matches, a card's printing that matched is drawn only when the asset
+has no copy that fits; then it stands for its printing, and `+` adds that
+printing, as at Printings. **Built:** Matches wherever the toggle is, All
+Magic alone or behind an asset, its candidate bound to its printing and an
+asset's copies fitted by this rule. Dimming in All Magic alone is still by
+card, as at Printings: a card held in any printing is lit.
 
 At the Printings grain, an asset's *any printing* line has presence on its
 card's *any printing* row, not on a printing: it takes that row's place,
@@ -357,7 +374,7 @@ the search when some printing is, which is Scryfall's own projection. A
 search of All Magic is therefore Scryfall's answer, as it is today.
 
 **Per printing, then quantified, never term by term.** The whole search is
-asked of each candidate printing before *some* or *all* is taken. Asking
+asked of each printing the bucket might be before *some* or *all* is taken. Asking
 each term on its own gets disjunctions wrong. An unrecorded Black Lotus is
 in `s:lea or s:leb or s:2ed`: every printing it could be satisfies the
 search, though none of the three terms holds of all of them.

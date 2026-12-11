@@ -403,11 +403,6 @@ checklist*). Local only, no requests.
       (the goal a view draws, today). Sometimes needs print runs: answer
       over the known, fetch only what it cannot settle, counted first. Then
       a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
-- ⬜ **Matches, a third grain** for All Magic's toggle (`buckets.md` →
-      *Drawing a pattern at printing grain*): a row a card as a printing
-      that matched, an asset's copies on it only if they might match.
-      First, one contract request: does `unique=cards` return a matching
-      printing?
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
       `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
       (`buckets.md` → *The gotcha*).

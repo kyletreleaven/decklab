@@ -93,6 +93,18 @@ describe.runIf(ENABLED)("scryfall contract", () => {
       expect([...perSet.values()].some((n) => n > 1)).toBe(true);
     });
 
+    it("draws a unique=cards row as a printing that matched the search", async () => {
+      // Breaks: the All Magic view's Matches grain (docs/inventory/buckets.md →
+      // *Drawing a pattern at printing grain*) draws each card as its row's
+      // printing, and puts on it only copies that might match. Bolt's newest
+      // printing is not M10's, so a row drawn as the newest would show here.
+      const body = await (
+        await get(`/cards/search?q=${encodeURIComponent('!"Lightning Bolt" s:m10')}&unique=cards`)
+      ).json();
+      expect(body.data).toHaveLength(1);
+      expect(body.data[0].set).toBe("m10");
+    });
+
     it("distinguishes foil-only printings with a ★ collector number", async () => {
       // e.g. Warhammer 40k surge foils are separate printings sharing a base
       // collector number; `variantTraits()` leans on the single-finish signal.

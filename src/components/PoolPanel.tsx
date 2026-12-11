@@ -114,6 +114,15 @@ export interface PoolDestination {
  * No provenance field: only one set is ever drawn, so every entry row belongs
  * to it.
  */
+/**
+ * How All Magic is drawn (docs/inventory/buckets.md → *Drawing a pattern at
+ * printing grain*): a candidate a card, a candidate a printing, or — an
+ * asset in front — a candidate a card as a printing that matched, its
+ * copies only where they might. The toggle's three modes; only the first
+ * two are grains, Matches being printing grain, one printing a card.
+ */
+export type Grain = "cards" | "printings" | "matches";
+
 type Row =
   | { kind: "card"; key: string; card: Card }
   | { kind: "item"; key: string; card: Card; item: CollectionItem };
@@ -318,7 +327,7 @@ export function PoolPanel({
   /** Inverts the sort's useful default rather than forcing ascending. */
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const [layout, setLayout] = useRetained<"wall" | "list">(stateKey, "layout", "wall");
-  const [chosenGrain, setGrain] = useRetained<"cards" | "printings">(stateKey, "grain", "cards");
+  const [chosenGrain, setGrain] = useRetained<Grain>(stateKey, "grain", "cards");
   /** What this pane is showing, by name. */
   const sourceName = source.kind === "collection" ? source.name : UNIVERSE_NAME;
 
@@ -449,7 +458,10 @@ export function PoolPanel({
   // Printings only where offered, and only of All Magic: a local list is
   // already at printing grain.
   const offersGrain = grainToggle && drawn === "universe";
-  const grain = offersGrain ? chosenGrain : "cards";
+  // Matches anywhere the toggle is: its candidate is a printing that matched.
+  const grain: Grain = offersGrain ? chosenGrain : "cards";
+  // What Scryfall is asked for: Matches is Cards' request, drawn otherwise.
+  const fetchGrain = grain === "printings" ? "printings" : "cards";
   const inFront = useMemo(() => behind?.tilesAt(grain), [behind, grain]);
   /** The asset in front's goal, when drawn. */
   const goal = behind?.goal?.shown && behind.goal.name ? behind.goal : null;
@@ -463,7 +475,7 @@ export function PoolPanel({
     drawn,
     localSourceId,
     effectiveKey,
-    grain,
+    grain: fetchGrain,
     sort,
     sortFlipped,
     refreshKey,
@@ -618,7 +630,7 @@ export function PoolPanel({
    * asks of cards: one section, the badges saying it.
    */
   const wallSections: { key: string; heading?: ReactNode; rule?: boolean; rows: typeof visible }[] = (() => {
-    if (!goal || grain !== "cards") return [{ key: "all", rows: visible }];
+    if (!goal || grain === "printings") return [{ key: "all", rows: visible }];
     const listed = new Set(goal.cards.map((c) => c.oracleId));
     return [
       {
@@ -702,10 +714,10 @@ export function PoolPanel({
    */
   /**
    * The bucket a tile stands for: at Cards grain the card, any printing; at
-   * Printings grain that printing. The source's to say, not the destination's.
+   * Printings that printing, and at Matches the printing that matched (docs/inventory/buckets.md → *Candidates*). The source's to say, not the destination's.
    */
   const bucketOf = (card: Card): Bucket =>
-    grain === "printings" ? { oracleId: card.oracleId, printingId: card.id } : { oracleId: card.oracleId };
+    grain === "cards" ? { oracleId: card.oracleId } : { oracleId: card.oracleId, printingId: card.id };
 
   /** What a destination holds of a tile: by bucket where it says, else by printing. */
   const heldIn = (card: Card, dest: PoolDestination | null = destination) =>
@@ -989,6 +1001,17 @@ export function PoolPanel({
             >
               Printings
             </button>
+            <button
+              className={grain === "matches" ? "on" : ""}
+              onClick={() => setGrain("matches")}
+              title={
+                behind
+                  ? `One tile per card, as a printing that matched; ${behind.name}'s copies only where they might match`
+                  : "One tile per card, as a printing that matched"
+              }
+            >
+              Matches
+            </button>
           </div>
         )}
 
@@ -1132,7 +1155,7 @@ export function PoolPanel({
             // Magic*). At Printings, a line naming no printing leads its card.
             const lead: ReactNode[] = [];
             if (inFront) {
-              if (grain === "cards") {
+              if (grain !== "printings") {
                 const own = inFront.get(card.oracleId);
                 if (own) return own;
               } else {
@@ -1356,7 +1379,12 @@ export interface Behind {
   name: string;
   /** Oracle ids it has presence on. */
   present: Set<string>;
-  tilesAt: (grain: "cards" | "printings") => Map<string, ReactNode[]>;
+  /**
+   * Its tiles keyed as the grain draws them: by card at Cards and Matches —
+   * at Matches only those that might match the search — by `card|printing`
+   * at Printings.
+   */
+  tilesAt: (grain: Grain) => Map<string, ReactNode[]>;
   /** Back to the asset alone. */
   onHide: () => void;
   /**

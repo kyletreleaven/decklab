@@ -197,6 +197,11 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   lacking cards dimmed with `+` to add them, then the rest — with
   `held/asked` on a card short or over, All Magic behind or not. Against
   an at-least checklist, what it does not list is not its business
+- **Matches**, a third mode of All Magic's *Cards | Printings* toggle: a
+  candidate per card, as a printing that matched, `+` adding that
+  printing. Behind an asset, its copies take the candidate's place only
+  where they might match — `s:m10` finds what might be from M10, a Bolt
+  recorded as M11 left out
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are

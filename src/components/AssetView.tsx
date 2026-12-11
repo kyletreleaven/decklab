@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   builtContents,
   checkedContents,
+  printingsMatching,
   missesGoal,
   type Checked,
   deckContents,
@@ -640,6 +641,24 @@ export function AssetView({
    * off the page. Progress shows whether or not the goal is drawn.
    */
   const [behindQuery, setBehindQuery] = useState<string | null>(null);
+  /**
+   * Of the printings in front, those the panel's search matches, for its
+   * Matches grain; null until known, when every copy is drawn.
+   */
+  const [matched, setMatched] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = (front?.printings ?? []).map((t) => t.buckets[0]?.printingId ?? "").filter(Boolean);
+    if (!ids.length || !behindQuery) return setMatched(null);
+    let live = true;
+    void cardStore()
+      .then((store) => printingsMatching(store, ids, behindQuery))
+      .then((s) => live && setMatched(s))
+      // A search the local compiler refuses is still Scryfall's: draw every copy.
+      .catch(() => live && setMatched(null));
+    return () => {
+      live = false;
+    };
+  }, [front, behindQuery]);
   const behindOn = behindable(node.type) && behindShown && !!renderBehind;
   const goalQuery = behindOn ? (behindQuery ?? query) : query;
   const heldTiles = behindOn ? front?.cards : sections?.length === 1 ? sections[0].tiles : undefined;
@@ -1009,6 +1028,16 @@ export function AssetView({
           present: new Set(front.cards.map((t) => t.oracleId)),
           tilesAt: (grain) => {
             const m = new Map<string, ReactNode[]>();
+            if (grain === "matches") {
+              // A row a card; on it the copies that might match: unrecorded,
+              // or recorded at a printing the search matches.
+              for (const t of front.printings) {
+                const p = t.buckets[0]?.printingId ?? "";
+                if (p && matched && !matched.has(p)) continue;
+                m.set(t.oracleId, [...(m.get(t.oracleId) ?? []), drawTile(t, frontSection)]);
+              }
+              return m;
+            }
             for (const t of front[grain]) {
               const k =
                 grain === "cards"

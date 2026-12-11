@@ -19,6 +19,7 @@ import {
   setBase,
   setChecks,
   checkedContents,
+  printingsMatching,
   missesGoal,
   baseRefusal,
   type AssetNode,
@@ -714,6 +715,14 @@ describe("the lab's assets, for display", () => {
     // Searched alike: the goal narrowed too.
     const narrowed = (await checkedContents(sqlOver(db), sqlOver(cards), wish, held, { query: "bolt" }))!;
     expect([narrowed.asked, narrowed.lacking.length]).toEqual([4, 0]);
+  });
+
+  it("says which held printings a search matches, for the Matches grain", async () => {
+    const ids = ["bolt-m10", "bolt-2x2", "sol-c21", "bolt-m10"];
+    expect([...(await printingsMatching(sqlOver(cards), ids, "s:m10"))]).toEqual(["bolt-m10"]);
+    expect([...(await printingsMatching(sqlOver(cards), ids, "bolt"))].sort()).toEqual(["bolt-2x2", "bolt-m10"]);
+    // No search: every one.
+    expect((await printingsMatching(sqlOver(cards), ids, " ")).size).toBe(3);
   });
 
   it("converts a folder to a sum and back, unless it checks a checklist", async () => {
