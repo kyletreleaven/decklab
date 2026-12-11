@@ -83,11 +83,13 @@ Every field in v1 hits a column that already exists on `cards`.
 
 **Level** says whose property a field is. A *card* field is the same on
 every printing of the card; a *printing* field can differ between them.
-Against a bucket with no printing, a term on a printing field is unknown —
-the compiler's `unknownPrinting` option wraps it, `CASE WHEN <unknown>
-THEN NULL ELSE <term> END` — so it matches neither way
-([`inventory/buckets.md`](inventory/buckets.md) → *Querying a bucket that leaves a key
-out*).
+Against a bucket with no printing, the design asks the whole search of
+each printing that fills it, then takes *some* for a pattern (a checklist's
+line) and *all* for a record (a copy whose printing went unrecorded)
+([`inventory/buckets.md`](inventory/buckets.md) → *Querying a bucket that
+leaves a key out*). **Today** the compiler still works term by term: its
+`unknownPrinting` option wraps a printing-field term, `CASE WHEN <unknown>
+THEN NULL ELSE <term> END`, so it matches neither way.
 
 | Term | Column | Level | Notes |
 | --- | --- | --- | --- |

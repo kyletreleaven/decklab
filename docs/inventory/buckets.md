@@ -276,6 +276,24 @@ and its row can lead them, but under another sort they scatter, and where
 the row goes is open. Where else to offer the toggle, or not, is open too:
 query pools and the deck builder's pool are candidates.
 
+**A third mode, Matches** (design, not built): one row per card, drawn
+with a printing that matched — Scryfall's own *some printing* answer, the
+same `unique=cards` request as Cards. It differs from Cards in what an
+asset in front puts on a row, not in what All Magic draws:
+
+| Mode | Rows | An asset's copies on a card's row |
+| --- | --- | --- |
+| **Cards** | one per card | all of them, projected to the card |
+| **Printings** | one per printing | those recorded there; unrecorded lead the card |
+| **Matches** | one per card, as a matching printing | those that might match: recorded at a printing the search matches, and unrecorded |
+
+So `s:m10` at Matches finds what *might* be from M10 a row a card — a Bolt
+recorded as M11 left out — which Cards cannot and Printings does a row a
+printing. Whether a recorded copy matches is answered locally, each held
+printing being in the store: no request beyond the search. **Unverified:**
+that a `unique=cards` row is a printing that matched, as `prefer:`
+suggests; one contract request settles it.
+
 ### Drawing an asset against All Magic
 
 An asset's view can draw All Magic behind it, as a collection's view does
@@ -309,25 +327,84 @@ its card does.
 
 ### Querying a bucket that leaves a key out
 
-A bucket with no printing cannot be tested against a printing's
-properties. **A printing-level term is unverifiable against it, and an
-unverifiable term matches neither way**: `s:m10` does not match an
-unrecorded Bolt, and neither does `-s:m10`. A card-level term is answered
-as for any printing of the card — they all agree.
+A bucket that leaves a key out — no printing, no finish — stands for every
+printing and finish that fills it. A search is asked of each of those, as
+of a fully specified bucket, and the answers are then combined by **what
+the bucket is**:
+
+- **A pattern reads as *some*.** A checklist's line, a pool's member: it
+  matches when **some** printing filling it matches — *could a card
+  matching this search satisfy the line?* "At least four Bolts, any
+  printing" is kept for `s:m10`, an M10 Bolt existing, its four unchanged;
+  "a Bolt, 2X2" is not.
+- **A record reads as *all*.** A copy in a place, whose printing went
+  unrecorded: it matches when **every** printing it might be matches —
+  *does holding it guarantee it is in the search?* An unrecorded Bolt is
+  not in `s:m10`, it might be another; it is in `-s:mh3`, no Bolt being
+  from MH3.
+- **A fully specified bucket** has one printing, and the two agree. A
+  card-level term agrees across a card's printings, and is answered as for
+  any.
+
+The two are duals, and they differ only where something is left out: a
+goal leaves it open on purpose, a record leaves it unknown.
+
+**All Magic** holds every pattern, partial ones too, and every fully
+specified bucket. Read as *some*, a partial pattern matches only through a
+printing it holds, which All Magic holds as well, so the partial ones change
+nothing: at Printings each tile is one printing, and at Cards a card is in
+the search when some printing is, which is Scryfall's own projection. A
+search of All Magic is therefore Scryfall's answer, as it is today.
+
+**Per printing, then quantified, never term by term.** The whole search is
+asked of each candidate printing before *some* or *all* is taken. Asking
+each term on its own gets disjunctions wrong. An unrecorded Black Lotus is
+in `s:lea or s:leb or s:2ed`: every printing it could be satisfies the
+search, though none of the three terms holds of all of them.
+
+**Sometimes, the card's whole print run.** The printings the store holds
+often settle it: for *all*, one that fails is enough; for *some*, one that
+matches. Only when they do not is the rest of the run needed — for
+records, mostly a negated search (`-s:mh3` passes nearly every printing);
+for patterns, mostly a positive one. A card's run is complete once stamped
+(`oracle_fetches`), the same completeness as `in:`
+([`query-language.md`](../query-language.md) → *`in:` locally*); until
+then the answer is over what is known, and the rest is fetched as prices
+are (`ensurePrintRuns`), counted first.
+
+**The gotcha: `s:` in a collection takes only copies recorded there.** An
+unrecorded Bolt is not in `s:m10`; it might be any of Bolt's printings.
+To find what *might* be from M10, use `in:m10`, a card-level term (*printed
+in M10*), which takes the unrecorded Bolt. But it also takes a Bolt
+recorded as M11, so *might be* exactly is `s:m10 or (is:unrecorded
+in:m10)`. `is:unrecorded` does not exist yet. And the exception: a card
+whose **only** printing is in M10 is in `s:m10` unrecorded, since that is
+the only printing it can be. It is also the case where `s:` needs the run:
+without it, the store cannot know that printing is the only one.
+
+The gotcha is the collection searched alone. **With All Magic behind, at
+Printings, `s:m10` finds exactly what might be from M10**: Scryfall streams
+M10's printings, a copy recorded there sits on its printing, an unrecorded
+Bolt leads its card's first row — the M10 Bolt — and a Bolt recorded as M11
+is absent, its printing not in the stream (*Drawing a pattern at printing
+grain*). At Cards it is looser: every line of a card takes the card's place
+together, so the M11 Bolt comes along — the cards in M10, not the copies
+that might be.
 
 Not the stand-in: the printing a tile is drawn with is Scryfall's choice
 (*Rendering an `absent` printing or finish*), display only, and testing it
 would answer a question about a printing nobody named.
 
-It is three-valued logic, and SQL's `NULL` is exactly it: on a line with
-no printing, each printing-level term is `NULL` (the term, not the column —
-a column default such as a missing flavour text read as empty would
-otherwise answer for it), and `NULL` carries through `and`, `or` and `not` as it should — `s:m10 or t:creature`
-still matches a creature, `s:m10 t:creature` matches nothing. Which fields
-are printing-level is listed in
-[`query-language.md`](../query-language.md) → *Field mapping*. The finish and
-user attributes, when queries reach them, follow the same rule: `absent`
-is unknown (*Attributes*).
+**This replaces three-valued logic**, which made a printing-level term on
+an unrecorded copy unknown (SQL's `NULL`) and matched it neither way: `s:m10`
+and `-s:m10` both missed an unrecorded Bolt. The *all* reading answers what
+that could not — `-s:mh3` does hold — and the *some* reading gives goals the
+open reading they need. **Today** the local search still works term by term
+with `NULL` (`unknownPrinting` in `src/lib/query/compile.ts`) for records,
+and judges a checklist's line by the printing it is drawn with. The finish
+and user attributes follow the same two readings when queries reach them
+(*Attributes*). Which fields are printing-level is listed in
+[`query-language.md`](../query-language.md) → *Field mapping*.
 
 ## Attributes
 

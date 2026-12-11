@@ -395,6 +395,22 @@ What is built is in [`FEATURES.md`](FEATURES.md) → *The lab*.
 **Next: a collection checks a checklist** (journey E step 4; design in
 [`docs/inventory/goals.md`](docs/inventory/goals.md) → *A collection checks a
 checklist*). Local only, no requests.
+- ⬜ **A search reads a pattern as *some*, a record as *all***
+      (`buckets.md` → *Querying a bucket that leaves a key out*): the
+      local search asks the whole query of each printing that fills a
+      bucket, then quantifies — replacing `unknownPrinting`'s term-by-term
+      `NULL` for records, and the drawn printing for a checklist's lines
+      (the goal a view draws, today). Sometimes needs print runs: answer
+      over the known, fetch only what it cannot settle, counted first. Then
+      a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
+- ⬜ **Matches, a third grain** for All Magic's toggle (`buckets.md` →
+      *Drawing a pattern at printing grain*): a row a card as a printing
+      that matched, an asset's copies on it only if they might match.
+      First, one contract request: does `unique=cards` return a matching
+      printing?
+- ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
+      `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
+      (`buckets.md` → *The gotcha*).
 - ⬜ **Deleting what is referred to breaks it** (`asset-tree.md` →
       *Deleting what is referred to*): `deleteAsset` turns pinned `base`,
       `checks`, `list`, `shows` and `of` references to the deleted asset

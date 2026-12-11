@@ -141,9 +141,15 @@ sets them. Unlike a facet it is stored and made by hand.
   search* and *Filter asset* on All Magic are one action. A **filtered
   collection** filters a place, a sum or another filtered collection, and
   is a collection: it keeps counts, which a pool has none of.
-- **Not a checklist.** Its lines overlap and carry bounds, so a checklist
-  narrowed has no clear meaning: does a line of at least four still need
-  four?
+- **A checklist too, later: a filtered checklist**, its lines kept whole.
+  A line is kept when a card matching the search could satisfy it, and
+  its bound stands: "at least four Bolts" stays four under `s:m10`
+  ([`buckets.md`](buckets.md) → *Querying a bucket that leaves a key
+  out*). The goal a view draws is already narrowed this way by the view's
+  search. This was first ruled out — does a line of at least four still
+  need four? — and the *some* reading answers it: yes, the line is kept or
+  dropped, never cut. **Not built** as an asset type; the lab refuses a
+  checklist as a base today.
 - **The base is a reference**, like a goal's decklist: an id in the
   database, a path in a dump, rewritten when the base moves or is renamed.
   Position means nothing, so a filtered asset moved elsewhere keeps its base.
