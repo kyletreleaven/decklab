@@ -411,11 +411,18 @@ checklist*). Local only, no requests.
       view with a checklist behind it, once `checks` lands. Need not ship
       with it.
 
+**Filtered assets** ([`docs/inventory/asset-tree.md`](docs/inventory/asset-tree.md) →
+*Filtered assets*): a query pool's `base`, the `filtered collection` type,
+*Filter asset* in the tree's menu.
+
 **Then: `:` references**, the anchored case first (*Card-set algebra*,
 Campaign 3). `:ramp` or `:/Binders/Red` in a query names an asset's cards,
 so a derived pool is just a query pool (`:ramp or :draw`, `:ramp
 -:/Decks/Burn`). Planned so Scryfall is never paged for what the lab can
 answer; the local search of an asset is half of the anchored case.
+With it, *Add to search* in a pool's menu, beside *Copy path*: appends
+the pool's reference to the open query pool's or filtered collection's
+query.
 
 **Open, from what is built:**
 - ⬜ **A better name for a sum** in the UI. The lab calls it

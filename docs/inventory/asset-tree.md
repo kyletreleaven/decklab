@@ -113,6 +113,42 @@ asset, written as a suffix: `/` is *contains*, `.` is *derived from*.
 
 All Magic stays a built-in asset of its own, not a facet.
 
+**Filtered assets.** A search kept on top of another asset: **a base and a
+search**, the search being the query and *More filters* as a search view
+sets them. Unlike a facet it is stored and made by hand.
+
+- **Two types, by what the base is.** A **query pool** filters a pool, or
+  All Magic when it has no base, which is every query pool so far; so *Save
+  search* and *Filter asset* on All Magic are one action. A **filtered
+  collection** filters a place, a sum or another filtered collection, and
+  is a collection: it keeps counts, which a pool has none of.
+- **Not a checklist.** Its lines overlap and carry bounds, so a checklist
+  narrowed has no clear meaning: does a line of at least four still need
+  four?
+- **The base is a reference**, like a goal's decklist: an id in the
+  database, a path in a dump, rewritten when the base moves or is renamed.
+  Position means nothing, so a filtered asset moved elsewhere keeps its base.
+  A deleted base leaves it broken, like a pinned reference, not deleted with
+  it.
+- **It draws the base, narrowed**, so its grain and counts are the base's:
+  a filtered place has counts at printing grain, a filtered pool is
+  membership only, a filtered checklist keeps its lines. Drawing never
+  changes a set ([`buckets.md`](buckets.md)), and this is drawing.
+- **Edits go through to the base.** Its own buttons are the base's, acting
+  on the base: a filtered binder is a window onto the binder, a filtered sum
+  has none of its own as a sum has none. A card edited out of the filter
+  leaves the view, as it would a search.
+- **Never a target.** A card sent to it would land in the base and, unless
+  it matched, vanish from the view it was sent to. Target the base.
+- **Runs locally when the base does.** A filtered All Magic is a query pool
+  and goes to Scryfall as one; anything else is the local search of an
+  asset, now kept.
+- **Made from the tree.** *Filter asset* in an asset's menu makes a child
+  with that asset as its base and opens it with an empty search. It is
+  named after its search, as a query pool is, and is *Filtered* until there
+  is one. A child naming its parent is fine: it is a definition referring to
+  its *children* that the folder rule forbids.
+
 **Quoting in paths.** A path segment containing anything special — `.`,
 `/`, `&`, `:`, a quote, or a space where the context needs one — is wrapped
 in quotes, as Windows quotes a path with spaces; a quote inside a name is

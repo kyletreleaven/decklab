@@ -71,7 +71,8 @@ updated = 2026-10-20T09:15:40.000Z
   (a location), `sum` (the sum of its children that are collections, which
   users call a collection: *Unions* in `inventory/README.md`), `checklist` and
   `exact checklist` (goals), `pool`, `list pool` and `query pool` (ω sets),
-  `decklist`, `deck` (a sum, of its zones), `arrangement`, `folder`.
+  `filtered collection`, `decklist`, `deck` (a sum, of its zones),
+  `arrangement`, `folder`.
   `collection` is a node too, but only one to name — what a place or sum
   is — and an asset of that type is refused. A `sum` has no keys of its
   own, so unlike a folder it is always written. Later, without a version
@@ -216,6 +217,29 @@ path = "/Searches/Golbez"
 type = "query pool"
 query = "o:proliferate"
 filters = { colors = ["U", "B"], colorField = "identity", colorOp = "containedBy" }
+```
+
+**Filtered assets** ([`inventory/asset-tree.md`](inventory/asset-tree.md) →
+*Filtered assets*; not built). A query pool may carry **`base`**, the pool
+it searches; without one it searches All Magic, so every file so far is
+unchanged. A **filtered collection** is a type of its own, with `base` — a
+place, a sum or another filtered collection — and `query` and `filters` as
+a query pool has them. `base` is a reference, written rooted since it
+usually points up, at the asset's parent; a base of the wrong type is
+refused.
+
+```toml
+[[asset]]
+path = "/Binders/Red/creatures"
+type = "filtered collection"
+base = "/Binders/Red"
+query = "t:creature"
+
+[[asset]]
+path = "/pools/ramp/cheap"
+type = "query pool"
+base = "/pools/ramp"
+query = "mv<=2"
 ```
 
 **A decklist and a deck** are two types, as a list and a built deck are two

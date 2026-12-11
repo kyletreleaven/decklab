@@ -338,7 +338,8 @@ decklist does not refer to.
   static is-a graph, fixed in code; users do not add types. The relations
   this doc states as facts become its edges: a place is a refinement of an
   exact checklist, a pool a special case of a checklist, a list pool and a
-  query pool each a pool. A node may have more than one parent, likely
+  query pool each a pool, a filtered collection a collection
+  ([`asset-tree.md`](asset-tree.md) → *Filtered assets*). A node may have more than one parent, likely
   rarely (a physical deck is a place, and refines a decklist). Binder, box
   and the like are not types but a free-text storage note on a place,
   which picks the icon. The library file names one node per asset and
