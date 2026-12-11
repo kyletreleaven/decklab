@@ -378,7 +378,7 @@ export async function deckContents(
  * What the tree's menu can create; the others need more than a name. A deck
  * needs its decklist: it is made from one (`newDeckFrom`).
  */
-export const CREATABLE = ["folder", "place", "sum", "checklist", "list pool", "decklist"] as const;
+export const CREATABLE = ["folder", "place", "sum", "checklist", "list pool", "query pool", "decklist"] as const;
 export type Creatable = (typeof CREATABLE)[number];
 
 /** An edit the tree refuses, with a message to show as it stands. */
@@ -395,6 +395,7 @@ const DEFAULT_NAME: Record<Creatable | "deck", string> = {
   sum: "New collection",
   checklist: "New checklist",
   "list pool": "New pool",
+  "query pool": "New search",
   decklist: "New decklist",
   deck: "New deck",
 };
@@ -415,7 +416,8 @@ export async function addZone(lab: Sql, ownerId: string, zone: string, type: "pl
 /**
  * A new, empty asset under `parentId`, named `name` — by default "New
  * <type>" — numbered past any sibling already called that. Returns its id.
- * A decklist comes with an empty, exact `main`. A deck is only made here
+ * A decklist comes with an empty, exact `main`; a query pool with an empty
+ * query, All Magic until it is searched and saved. A deck is only made here
  * for `newDeckFrom`, which gives it its decklist next.
  */
 export async function createAsset(
@@ -427,9 +429,9 @@ export async function createAsset(
   const name = await freeName(lab, parentId, base);
   const id = crypto.randomUUID();
   await lab.execute(
-    `INSERT INTO assets (id, parent_id, name, type, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $5)`,
-    [id, parentId, name, type, at],
+    `INSERT INTO assets (id, parent_id, name, type, created_at, updated_at, query)
+     VALUES ($1, $2, $3, $4, $5, $5, $6)`,
+    [id, parentId, name, type, at, type === "query pool" ? "" : null],
   );
   if (type === "decklist") await addZone(lab, id, "main", "exact checklist", at);
   return id;

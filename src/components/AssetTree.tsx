@@ -30,6 +30,8 @@ const LABEL: Record<Creatable, string> = {
   sum: "collection",
   checklist: "checklist",
   "list pool": "pool",
+  // A query pool: what users make by searching and saving.
+  "query pool": "search",
   decklist: "decklist",
 };
 

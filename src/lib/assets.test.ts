@@ -187,6 +187,13 @@ describe("the lab's assets, for display", () => {
     ]);
   });
 
+  it("creates a search under any asset: a query pool with an empty query", async () => {
+    const box = await createAsset(sqlOver(db), "root", "place", { name: "Box" });
+    await createAsset(sqlOver(db), box, "query pool");
+    const [node] = (await assetTree(sqlOver(db))).find((n) => n.name === "Box")!.children;
+    expect([node.name, node.type, node.query]).toEqual(["New search", "query pool", ""]);
+  });
+
   it("converts a place to a checklist and back, and a checklist exact or not, keeping its lines", async () => {
     const id = await createAsset(sqlOver(db), "root", "place");
     db.prepare("INSERT INTO lines (asset_id, oracle_id, qty) VALUES (?, 'bolt', 3)").run(id);

@@ -179,7 +179,8 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
 - **Convert** a place to a checklist and back, refused where a zone must stay
   its kind; a folder to a collection and back
 - **List pools** hold cards or printings as members. **Query pools** keep a
-  search: *Save as pool* from All Magic, then *Save*, *Save as…* and
+  search: *Save as pool* from All Magic, or *New search* in any asset's
+  menu, an empty one as its child; then *Save*, *Save as…* and
   *Revert* in the pool; opening one runs it, with the Cards | Printings
   toggle. The search box's text and the *More filters* settings are kept
   apart, so opening one gives the filters back as filters. *Rename to
