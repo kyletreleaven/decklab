@@ -132,8 +132,8 @@ sets them. Unlike a facet it is stored and made by hand.
   it.
 - **It draws the base, narrowed**, so its grain and counts are the base's:
   a filtered place has counts at printing grain, a filtered pool is
-  membership only, a filtered checklist keeps its lines. Drawing never
-  changes a set ([`buckets.md`](buckets.md)), and this is drawing.
+  membership only. A filtered deck is its zones summed, one wall. Drawing
+  never changes a set ([`buckets.md`](buckets.md)), and this is drawing.
 - **Edits go through to the base.** Its own buttons are the base's, acting
   on the base: a filtered binder is a window onto the binder, a filtered sum
   has none of its own as a sum has none. A card edited out of the filter
@@ -144,10 +144,15 @@ sets them. Unlike a facet it is stored and made by hand.
   and goes to Scryfall as one; anything else is the local search of an
   asset, now kept.
 - **Made from the tree.** *Filter asset* in an asset's menu makes a child
-  with that asset as its base and opens it with an empty search. It is
-  named after its search, as a query pool is, and is *Filtered* until there
-  is one. A child naming its parent is fine: it is a definition referring to
-  its *children* that the folder rule forbids.
+  with that asset as its base and opens it with an empty search, named
+  *Filtered*; *Rename to search* names it after its saved search, as for a
+  query pool. A child naming its parent is fine: it is a definition
+  referring to its *children* that the folder rule forbids.
+
+**Built:** both types, in the lab schema and the library file; *Filter
+asset*; the view, with *Save*, *Revert*, *Save as…* and *Rename to
+search*. **Not yet:** a by-name base (`&`) is shown broken rather than
+resolved.
 
 **Quoting in paths.** A path segment containing anything special — `.`,
 `/`, `&`, `:`, a quote, or a space where the context needs one — is wrapped

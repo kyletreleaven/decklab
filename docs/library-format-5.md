@@ -220,7 +220,7 @@ filters = { colors = ["U", "B"], colorField = "identity", colorOp = "containedBy
 ```
 
 **Filtered assets** ([`inventory/asset-tree.md`](inventory/asset-tree.md) →
-*Filtered assets*; not built). A query pool may carry **`base`**, the pool
+*Filtered assets*). A query pool may carry **`base`**, the pool
 it searches; without one it searches All Magic, so every file so far is
 unchanged. A **filtered collection** is a type of its own, with `base` — a
 place, a sum or another filtered collection — and `query` and `filters` as

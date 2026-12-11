@@ -7,16 +7,14 @@ import {
 } from "../lib/collections";
 import {
   countActiveFilters,
-  sameSearch,
-  searchName,
   splitSearch,
+  withinQuery,
   toScryfallQuery,
   type CardFilter,
-  type SavedFilters,
 } from "../lib/filters";
+import { SearchKeeper, type KeepSearch } from "./SearchKeeper";
 
-/** A search as a query pool keeps it: its text, and its *More filters*. */
-export type KeptSearch = { query: string; filters: SavedFilters };
+export type { KeptSearch } from "./SearchKeeper";
 import { fromArray, fromPages, take } from "../lib/merge";
 import { retained, useRetained } from "../lib/panelState";
 import { isDimmed } from "../lib/dimming";
@@ -154,6 +152,7 @@ export function PoolPanel({
   manage = null,
   onSaveSearch,
   queryPool,
+  within,
   initialFilter = {},
   activePrintings = {},
   compact = false,
@@ -252,21 +251,13 @@ export function PoolPanel({
    * search to keep — a collection view is already a collection.
    */
   onSaveSearch?: (filter: CardFilter, sort: SortKey, flipped: boolean) => void;
+  /** Keeping the search as a query pool, in the lab (`SearchKeeper`). */
+  queryPool?: KeepSearch;
   /**
-   * Keeping the search as a query pool, in the lab: its text and its *More
-   * filters* settings, apart (`splitSearch`), not its results, so saving
-   * fetches nothing. `saved` is the open pool's search — Save writes back to
-   * it, enabled once the search differs — and absent where there is no pool
-   * open (All Magic), leaving only Save as.
+   * A filtered asset's bases' searches, conjoined: what the panel searches
+   * within, and never part of what it keeps.
    */
-  queryPool?: {
-    saved?: KeptSearch;
-    /** The open pool's name, and naming it after its saved search. */
-    name?: string;
-    onNameAfterSearch?: () => void;
-    onSave?: (search: KeptSearch) => void;
-    onSaveAs: (search: KeptSearch) => void;
-  };
+  within?: string;
   /** The search a panel starts with, before any is retained: a query pool's own. */
   initialFilter?: CardFilter;
   /**
@@ -390,19 +381,14 @@ export function PoolPanel({
     () => activeScopes.reduce<CardFilter>((acc, s) => ({ ...acc, ...s.filter }), filter),
     [filter, activeScopes],
   );
-  const effectiveKey = JSON.stringify(effective);
-  /** The search as one query. */
-  const searchText = toScryfallQuery(effective).trim();
-  /** The search as a query pool keeps it, and whether that is what it has. */
-  const kept = useMemo(() => splitSearch(effective), [effectiveKey]);
-  const unchanged = queryPool?.saved !== undefined && sameSearch(kept, queryPool.saved);
-  // The saved search, not the one on screen: a name says what the pool keeps.
-  // "… 2" counts as named after it — a sibling had the name first.
-  const savedName = queryPool?.saved ? searchName(queryPool.saved.query, queryPool.saved.filters) || "Saved search" : "";
-  const namedAfterSearch =
-    queryPool?.name !== undefined &&
-    (queryPool.name === savedName ||
-      (queryPool.name.startsWith(`${savedName} `) && /^\d+$/.test(queryPool.name.slice(savedName.length + 1))));
+  /** The search as a query pool keeps it: the panel's own, never `within`. */
+  const kept = useMemo(() => splitSearch(effective), [JSON.stringify(effective)]);
+  // What is searched: within the bases' searches, when filtered.
+  const searched = useMemo<CardFilter>(
+    () => (within ? { ...effective, query: withinQuery(within, effective.query ?? "") } : effective),
+    [effective, within],
+  );
+  const effectiveKey = JSON.stringify(searched);
   /**
    * Oracle ids in the lit set — everything else recedes.
    *
@@ -514,7 +500,7 @@ export function PoolPanel({
         if (drawn === "collection") {
           const items = await collectionItems(
             localSourceId!,
-            effective,
+            searched,
             sort,
             sortFlipped,
           );
@@ -529,7 +515,7 @@ export function PoolPanel({
             })),
           );
         } else {
-          const query = toScryfallQuery(effective) || EVERYTHING;
+          const query = toScryfallQuery(searched) || EVERYTHING;
           stream = fromPages(async (page) => {
             const result = await scryfall.search(
               query,
@@ -890,66 +876,12 @@ export function PoolPanel({
         {/* Shadowed or absent — the same axis as the dimming, so it lives in
             the open rather than behind "More filters" with the constraints
             that join with the search query. */}
-        {/* Present and greyed rather than absent: the reason a save is not on
-            offer is worth reading, and the count that decides it is already in
-            hand from the first page — so refusing here costs nothing, where
-            refusing after the name dialog wastes the typing. */}
         {queryPool && (
-          <>
-            {queryPool.saved !== undefined && queryPool.onSave && (
-              <span
-                className="hint-wrap"
-                title={
-                  unchanged
-                    ? "Nothing changed since the pool was saved"
-                    : `Keep this search as the pool's: ${searchText || "everything"}`
-                }
-              >
-                <button
-                  className="ghost"
-                  onClick={() => queryPool.onSave!(kept)}
-                  disabled={unchanged}
-                >
-                  Save
-                </button>
-              </span>
-            )}
-            {queryPool.saved !== undefined && (
-              <span
-                className="hint-wrap"
-                title={
-                  unchanged
-                    ? "Nothing changed since the pool was saved"
-                    : `Back to the pool's saved search: ${toScryfallQuery({ query: queryPool.saved.query, ...queryPool.saved.filters }) || "everything"}`
-                }
-              >
-                <button
-                  className="ghost"
-                  onClick={() => setFilter({ query: queryPool.saved!.query, ...queryPool.saved!.filters })}
-                  disabled={unchanged}
-                >
-                  Revert
-                </button>
-              </span>
-            )}
-            {queryPool.saved !== undefined && queryPool.onNameAfterSearch && (
-              <span
-                className="hint-wrap"
-                title={namedAfterSearch ? "Already named after its search" : `Name the pool after its saved search: ${savedName}`}
-              >
-                <button className="ghost" onClick={queryPool.onNameAfterSearch} disabled={namedAfterSearch}>
-                  Rename to search
-                </button>
-              </span>
-            )}
-            <button
-              className="ghost"
-              title="Keep this search as a new query pool: the search, not its results"
-              onClick={() => queryPool.onSaveAs(kept)}
-            >
-              {queryPool.saved !== undefined ? "Save as…" : "Save as pool"}
-            </button>
-          </>
+          <SearchKeeper
+            keep={queryPool}
+            kept={kept}
+            onRevert={(saved) => setFilter({ query: saved.query, ...saved.filters })}
+          />
         )}
 
         {onSaveSearch && (

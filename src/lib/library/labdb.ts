@@ -430,8 +430,8 @@ export async function writeLab(
       created: a.created ?? stamp,
       updated: a.updated ?? stamp,
       storage: a.type === "place" ? a.storage : undefined,
-      query: a.type === "query pool" ? a.query : undefined,
-      filters: a.type === "query pool" ? filtersColumn(a.filters) : undefined,
+      query: a.type === "query pool" || a.type === "filtered collection" ? a.query : undefined,
+      filters: a.type === "query pool" || a.type === "filtered collection" ? filtersColumn(a.filters) : undefined,
       format: a.type === "decklist" ? a.format : undefined,
     });
   }
@@ -468,6 +468,10 @@ export async function writeLab(
         break;
       case "list pool":
         for (const l of a.cards) poolMembers.push([id, ...bucket(l.bucket), l.added ?? null]);
+        break;
+      case "query pool":
+      case "filtered collection":
+        if (a.base) addRef(a, "base", a.base);
         break;
       case "decklist":
       case "deck":
@@ -734,7 +738,30 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
         break;
       case "query pool": {
         const filters = filtersOfColumn(row.filters);
-        assets.push({ ...common, type: "query pool", query: row.query!, ...(Object.keys(filters).length > 0 && { filters }) });
+        const base = myRefs.get("base");
+        assets.push({
+          ...common,
+          type: "query pool",
+          ...(base && { base: refOf(base, path) }),
+          query: row.query!,
+          ...(Object.keys(filters).length > 0 && { filters }),
+        });
+        break;
+      }
+      case "filtered collection": {
+        const filters = filtersOfColumn(row.filters);
+        const base = myRefs.get("base");
+        if (!base) {
+          problems.push(`${pathKey(path)}: a filtered collection with no \`base\``);
+          break;
+        }
+        assets.push({
+          ...common,
+          type: "filtered collection",
+          base: refOf(base, path),
+          query: row.query!,
+          ...(Object.keys(filters).length > 0 && { filters }),
+        });
         break;
       }
       case "decklist":

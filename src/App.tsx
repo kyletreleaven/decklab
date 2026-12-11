@@ -12,6 +12,7 @@ import { ExportDialog, type Export } from "./components/ExportDialog";
 import { ImportDialog, type ImportTarget } from "./components/ImportDialog";
 import { ManaCost } from "./components/ManaCost";
 import { PoolPanel, type KeptSearch, type Scope } from "./components/PoolPanel";
+import type { KeepSearch } from "./components/SearchKeeper";
 import { SplitPane } from "./components/SplitPane";
 import { AssetTree } from "./components/AssetTree";
 import { AssetView, type LabTarget } from "./components/AssetView";
@@ -24,6 +25,8 @@ import {
   convertAsset,
   createAsset,
   createQueryPool,
+  filterAsset,
+  filteredRoot,
   deleteAsset,
   moveAsset,
   newDeckFrom,
@@ -278,9 +281,14 @@ export default function App() {
   const convert = async (node: AssetNode, to: AssetType) => {
     await editTree(() => convertAsset(labSql, node.id, to));
   };
-  /** Keep a search as a new query pool under `parentId`, and open it. */
-  const saveQueryPool = async (parentId: string, { query, filters }: KeptSearch) => {
-    const id = await editTree(() => createQueryPool(labSql, parentId, query, { filters }));
+  /** Keep a search as a new query pool under `parentId` — of `of`, if given — and open it. */
+  const saveQueryPool = async (parentId: string, { query, filters }: KeptSearch, of?: string) => {
+    const id = await editTree(() => createQueryPool(labSql, parentId, query, { filters, of }));
+    if (id) setView({ kind: "asset", id });
+  };
+  /** *Filter asset*: an empty search of it, as its child, opened to be typed. */
+  const filterIn = async (node: AssetNode) => {
+    const id = await editTree(() => filterAsset(labSql, node.id));
     if (id) setView({ kind: "asset", id });
   };
   const decklists = useMemo(() => {
@@ -317,6 +325,36 @@ export default function App() {
     };
     return find(assets);
   }, [view, assets]);
+  const assetsById = useMemo(() => {
+    const m = new Map<string, AssetNode>();
+    const walk = (nodes: AssetNode[]) => nodes.forEach((n) => (m.set(n.id, n), walk(n.children)));
+    walk(assets);
+    return m;
+  }, [assets]);
+  /**
+   * The open asset, when it is a search: what it draws — All Magic (`root`
+   * null) or an asset — and its bases' searches to search within. A query
+   * pool of All Magic is one too, with nothing to search within. Null when
+   * its chain of bases is broken.
+   */
+  const filtered = useMemo(() => {
+    if (currentAsset?.type !== "query pool" && currentAsset?.type !== "filtered collection") return undefined;
+    const r = filteredRoot(currentAsset, assetsById);
+    if (!r) return null;
+    const base = currentAsset.base ? assetsById.get(currentAsset.base)! : null;
+    // A deck searched is its zones summed: a filtered collection has one wall.
+    const root = r.root?.type === "deck" ? { ...r.root, type: "sum" as const } : r.root;
+    return { root, base, within: r.searches.slice(0, -1).filter(Boolean).map((q) => `(${q})`).join(" ") };
+  }, [currentAsset, assetsById]);
+  /** What the open asset's view draws: itself, or what it searches. */
+  const drawnAsset = filtered?.root ?? currentAsset;
+  const keepSearch = (asset: AssetNode): KeepSearch => ({
+    saved: { query: asset.query ?? "", filters: asset.filters ?? {} },
+    name: asset.name,
+    onNameAfterSearch: () => void editTree(() => nameAfterSearch(labSql, asset.id)),
+    onSave: ({ query, filters }) => void editTree(() => setPoolQuery(labSql, asset.id, query, { filters })),
+    onSaveAs: (search) => void saveQueryPool(asset.parentId, search, asset.base ?? undefined),
+  });
   // The open asset deleted: back to All Magic rather than an empty pane.
   useEffect(() => {
     if (view.kind === "asset" && !currentAsset) setView(UNIVERSE_VIEW);
@@ -853,6 +891,7 @@ export default function App() {
               onDelete={remove}
               onMove={moveTo}
               onBuildDeck={buildDeck}
+              onFilter={filterIn}
               onConvert={convert}
               targetId={labTarget?.id ?? null}
               onTarget={(node) => setLabTargetId(node?.id ?? null)}
@@ -1126,8 +1165,8 @@ export default function App() {
           />
         )}
 
-        {/* A query pool is a search kept: the pool panel, running its query. */}
-        {currentAsset?.type === "query pool" && (
+        {/* A search of All Magic, its bases' searches within: the pool panel, running it. */}
+        {currentAsset && filtered && filtered.root === null && (
           <PoolPanel
             key={`asset:${currentAsset.id}`}
             stateKey={`asset:${currentAsset.id}`}
@@ -1140,22 +1179,33 @@ export default function App() {
             activePrintings={activePrintings}
             grainToggle
             refreshKey={refreshKey}
-            queryPool={{
-              saved: { query: currentAsset.query ?? "", filters: currentAsset.filters ?? {} },
-              name: currentAsset.name,
-              onNameAfterSearch: () => void editTree(() => nameAfterSearch(labSql, currentAsset.id)),
-              onSave: ({ query, filters }) =>
-                void editTree(() => setPoolQuery(labSql, currentAsset.id, query, { filters })),
-              onSaveAs: (search) => void saveQueryPool(currentAsset.parentId, search),
-            }}
+            within={filtered.within}
+            queryPool={keepSearch(currentAsset)}
           />
         )}
 
-        {currentAsset && currentAsset.type !== "query pool" && (
+        {currentAsset && filtered === null && (
+          <div className="pool asset-view">
+            <div className="toolbar">
+              <h1>{currentAsset.name}</h1>
+            </div>
+            <div className="status error">
+              What this searches no longer exists: its base was deleted, or is named rather than pinned.
+            </div>
+          </div>
+        )}
+
+        {currentAsset && (filtered === undefined || filtered?.root) && (
           <AssetView
             // Per asset: its search is retained per asset, read once on mount.
             key={currentAsset.id}
-            node={currentAsset}
+            // A search of an asset draws the asset, narrowed: its buttons are the asset's.
+            node={filtered?.root ?? currentAsset}
+            search={
+              filtered?.root
+                ? { asset: currentAsset, base: filtered.base!, within: filtered.within, keep: keepSearch(currentAsset) }
+                : undefined
+            }
             decklists={decklists}
             onSetList={setList}
             onConvert={convert}
@@ -1190,16 +1240,17 @@ export default function App() {
                 // one, its own tile evicts it — and active's, named, as All
                 // Magic on its own has, unless active is the asset. Behind a
                 // sum, active's alone.
-                active={labTargeting && labTargeting.id !== currentAsset.id ? labDestination : null}
+                // A search of an asset: the asset's, and searched within its bases.
+                active={labTargeting && labTargeting.id !== drawnAsset!.id ? labDestination : null}
                 destination={
-                  TARGETABLE.has(currentAsset.type)
+                  TARGETABLE.has(drawnAsset!.type)
                     ? {
-                        name: currentAsset.name,
+                        name: drawnAsset!.name,
                         quantities: {},
-                        quantityKind: currentAsset.type === "list pool" ? "binary" : "natural",
+                        quantityKind: drawnAsset!.type === "list pool" ? "binary" : "natural",
                         heldAt: () => 0,
                         add: (_: Card, bucket: Bucket) =>
-                          void editTarget(() => stepTarget(labSql, currentAsset, bucket, 1)),
+                          void editTarget(() => stepTarget(labSql, drawnAsset!, bucket, 1)),
                         remove: () => {},
                       }
                     : null
@@ -1209,6 +1260,8 @@ export default function App() {
                 grainToggle
                 refreshKey={refreshKey}
                 behind={behind}
+                within={filtered?.within}
+                queryPool={filtered ? keepSearch(currentAsset) : undefined}
               />
             )}
           />

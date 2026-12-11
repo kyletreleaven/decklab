@@ -14,6 +14,9 @@ import {
   convertAsset,
   createAsset,
   createQueryPool,
+  filterAsset,
+  filteredRoot,
+  type AssetNode,
   nameAfterSearch,
   deckContents,
   deckList,
@@ -322,7 +325,35 @@ describe("the lab's assets, for display", () => {
     expect(byId.get(blank)).toMatchObject({ name: "Saved search", query: "" });
     await setPoolQuery(sqlOver(db), id, "t:creature o:proliferate c:g");
     expect((await assetTree(sqlOver(db))).find((n) => n.id === id)?.query).toBe("t:creature o:proliferate c:g");
-    await expect(setPoolQuery(sqlOver(db), await find("Binders/Red"), "x")).rejects.toThrow(/Only a query pool/);
+    await expect(setPoolQuery(sqlOver(db), await find("Binders/Red"), "x")).rejects.toThrow(/Only a search/);
+  });
+
+  it("filters an asset: a child searching it, of a type by what it is, pinned to it", async () => {
+    const red = await find("Binders/Red");
+    const id = await filterAsset(sqlOver(db), red);
+    const pool = await createAsset(sqlOver(db), "root", "list pool", { name: "Ramp" });
+    const cheap = await filterAsset(sqlOver(db), pool);
+    const deeper = await createQueryPool(sqlOver(db), cheap, "mv<=2", { of: cheap });
+    const all = await createQueryPool(sqlOver(db), "root", "t:elf");
+    await setPoolQuery(sqlOver(db), cheap, "t:creature");
+    const byId = new Map<string, AssetNode>();
+    const walk = (ns: AssetNode[]) => ns.forEach((n) => (byId.set(n.id, n), walk(n.children)));
+    walk(await assetTree(sqlOver(db)));
+    expect(byId.get(id)).toMatchObject({ name: "Filtered", type: "filtered collection", query: "", base: red, parentId: red });
+    expect(byId.get(cheap)).toMatchObject({ type: "query pool", base: pool });
+    expect(byId.get(all)!.base).toBeUndefined();
+    // Down the chain to what is drawn, the bases' searches first.
+    expect(filteredRoot(byId.get(deeper)!, byId)).toEqual({ root: byId.get(pool), searches: ["t:creature", "mv<=2"] });
+    expect(filteredRoot(byId.get(all)!, byId)).toEqual({ root: null, searches: ["t:elf"] });
+    // A checklist is not searched: its lines overlap.
+    const list = await createAsset(sqlOver(db), "root", "checklist");
+    await expect(filterAsset(sqlOver(db), list)).rejects.toThrow(/Only a pool or a collection/);
+    // Kept elsewhere, its base deleted: broken, not deleted with it.
+    const elsewhere = await createQueryPool(sqlOver(db), "root", "t:goblin", { of: red });
+    db.prepare("DELETE FROM assets WHERE id = ?").run(red);
+    const after = (await assetTree(sqlOver(db))).find((n) => n.id === elsewhere)!;
+    expect(after).toMatchObject({ type: "filtered collection", base: null });
+    expect(filteredRoot(after, byId)).toBeNull();
   });
 
   it("names a query pool after its whole saved search, filters and all, on asking", async () => {
@@ -333,7 +364,7 @@ describe("the lab's assets, for display", () => {
     expect(await nameAfterSearch(sqlOver(db), id)).toBe("o:proliferate t:creature mv<=3");
     const twin = await createQueryPool(sqlOver(db), "root", "o:proliferate", { filters: { types: ["Creature"], mvMax: 3 }, name: "other" });
     expect(await nameAfterSearch(sqlOver(db), twin)).toBe("o:proliferate t:creature mv<=3 2");
-    await expect(nameAfterSearch(sqlOver(db), await find("Binders/Red"))).rejects.toThrow(/Only a query pool/);
+    await expect(nameAfterSearch(sqlOver(db), await find("Binders/Red"))).rejects.toThrow(/Only a search/);
   });
 
   it("draws a checklist a tile per line: its lines overlap, so a card's total means nothing", async () => {

@@ -319,6 +319,18 @@ export function parseSavedFilters(raw: unknown, fail: (why: string) => never): S
  * a *More filters* setting (a deck's scopes) written into it, and the
  * settings themselves. Together they search what `filter` does.
  */
+/**
+ * A search within another: a filtered asset's bases' searches, then its
+ * own. Each in parentheses, so an `or` stays inside its own search.
+ */
+export function withinQuery(within: string, own: string): string {
+  return [within, own]
+    .map((q) => q.trim())
+    .filter(Boolean)
+    .map((q) => `(${q})`)
+    .join(" ");
+}
+
 export function splitSearch(filter: CardFilter): { query: string; filters: SavedFilters } {
   const rest: CardFilter = { ...filter };
   for (const k of SAVED_KEYS) delete rest[k];

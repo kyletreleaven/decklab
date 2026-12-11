@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS assets (
   -- A node of the static ontology (src/lib/ontology.ts).
   type       TEXT NOT NULL CHECK (type IN (
                'folder', 'checklist', 'exact checklist', 'place', 'sum',
-               'list pool', 'query pool', 'decklist', 'deck', 'arrangement')),
+               'list pool', 'query pool', 'filtered collection', 'decklist',
+               'deck', 'arrangement')),
   notes      TEXT,
   created_at TEXT,
   updated_at TEXT,
@@ -33,8 +34,8 @@ CREATE TABLE IF NOT EXISTS assets (
   -- Per-type fields. A handful, so columns here rather than a table each;
   -- the CHECKs keep each to its type.
   storage    TEXT,                        -- place: binder, box, … (a note)
-  query      TEXT,                        -- query pool
-  filters    TEXT,                        -- query pool: its *More filters*, JSON
+  query      TEXT,                        -- query pool, filtered collection
+  filters    TEXT,                        -- the same: its *More filters*, JSON
   format     TEXT,                        -- decklist
 
   -- Siblings are told apart by name, and have no order of their own: a
@@ -42,8 +43,8 @@ CREATE TABLE IF NOT EXISTS assets (
   UNIQUE (parent_id, name),
   CHECK (id = 'root' OR (parent_id IS NOT NULL AND name <> '' AND name NOT IN ('.', '..'))),
   CHECK (storage IS NULL OR type = 'place'),
-  CHECK ((query IS NOT NULL) = (type = 'query pool')),
-  CHECK (filters IS NULL OR type = 'query pool'),
+  CHECK ((query IS NOT NULL) = (type IN ('query pool', 'filtered collection'))),
+  CHECK (filters IS NULL OR type IN ('query pool', 'filtered collection')),
   CHECK (format IS NULL OR type = 'decklist')
 );
 
@@ -52,7 +53,8 @@ VALUES ('root', NULL, '', 'folder');
 
 -- ---------------------------------------------------------- references
 -- One row per reference an asset makes: a checklist's `on`, a decklist's
--- or deck's zones and `shows`, a deck's `list`, an arrangement's `of`. docs/inventory.md → *Naming a set in a
+-- or deck's zones and `shows`, a deck's `list`, an arrangement's `of`, a
+-- filtered asset's `base`. docs/inventory.md → *Naming a set in a
 -- query*.
 --
 --   pinned   (no `&`): target_id, which follows the asset anywhere.
@@ -65,7 +67,7 @@ VALUES ('root', NULL, '', 'folder');
 CREATE TABLE IF NOT EXISTS asset_refs (
   asset_id  TEXT NOT NULL REFERENCES assets (id) ON DELETE CASCADE,
   role      TEXT NOT NULL CHECK (role IN (
-              'on', 'shows', 'list', 'of', 'commander', 'main', 'side')),
+              'on', 'shows', 'list', 'of', 'commander', 'main', 'side', 'base')),
   target_id TEXT REFERENCES assets (id) ON DELETE SET NULL,
   path      TEXT,
   rooted    INTEGER NOT NULL CHECK (rooted IN (0, 1)),

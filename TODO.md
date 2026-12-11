@@ -411,10 +411,6 @@ checklist*). Local only, no requests.
       view with a checklist behind it, once `checks` lands. Need not ship
       with it.
 
-**Filtered assets** ([`docs/inventory/asset-tree.md`](docs/inventory/asset-tree.md) →
-*Filtered assets*): a query pool's `base`, the `filtered collection` type,
-*Filter asset* in the tree's menu.
-
 **Then: `:` references**, the anchored case first (*Card-set algebra*,
 Campaign 3). `:ramp` or `:/Binders/Red` in a query names an asset's cards,
 so a derived pool is just a query pool (`:ramp or :draw`, `:ramp

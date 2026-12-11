@@ -185,6 +185,11 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   toggle. The search box's text and the *More filters* settings are kept
   apart, so opening one gives the filters back as filters. *Rename to
   search* names the pool after its saved search, as *Save as* would
+- **Filtered assets** (*Filter asset* on a pool or collection): a search of
+  it kept as its child, opened empty to be typed and saved. A collection's
+  keeps its counts and its buttons, editing the collection itself; a
+  pool's is a query pool with a base. Chains allowed; a deleted base shows
+  broken
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are

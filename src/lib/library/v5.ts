@@ -110,8 +110,10 @@ export type Asset = Common &
     /** Exactly its counts, and nothing it does not list. */
     | { type: "exact checklist"; on?: Ref; cards: PlaceLine[] }
     | { type: "list pool"; cards: MemberLine[] }
-    /** A search kept: its text, and what *More filters* had set. */
-    | { type: "query pool"; query: string; filters?: SavedFilters }
+    /** A search kept: its text, and what *More filters* had set; of its `base`, a pool, or All Magic. */
+    | { type: "query pool"; base?: Ref; query: string; filters?: SavedFilters }
+    /** A collection's search kept: `base` narrowed, with its counts. */
+    | { type: "filtered collection"; base: Ref; query: string; filters?: SavedFilters }
     /** Zones name checklists: what a deck should hold. Commander and main are exact. */
     | { type: "decklist"; format?: string; zones: Partial<Record<Zone, Ref>>; shows?: Ref }
     /**
@@ -396,6 +398,8 @@ export function dumpV5(library: V5Library): string {
         body.push(list("cards", a.cards.map((l) => line(l.bucket, [], l.added))));
         break;
       case "query pool":
+      case "filtered collection":
+        if (a.base) head.push(["base", lit(formatRef(a.base))]);
         head.push(["query", str(a.query)]);
         if (a.filters && Object.keys(a.filters).length) head.push(["filters", filtersInline(a.filters)]);
         break;
@@ -625,7 +629,12 @@ function unique(keys: string[], what: string, where: string) {
 interface Pending {
   ref: Ref;
   from: string[];
-  as: AssetType | "collection";
+  /**
+   * What it must name. `collection` is loose — what a checklist is checked
+   * on, checklists and decklists included; `holder` is strict, what holds
+   * cards: a place, a sum, a filtered collection.
+   */
+  as: AssetType | "collection" | "holder";
   where: string;
 }
 
@@ -763,18 +772,35 @@ export function loadV5(text: string): V5Library {
       }
       case "collection":
         throw new LibraryFormatError(`${where}: "collection" names what holds cards; an asset is a place`);
+      case "filtered collection": {
+        const r = new Reader(table, where, [...ASSET_KEYS, "base", "query", "filters"]);
+        if (!r.has("base")) r.fail("a filtered collection needs `base`: the collection it searches");
+        const base = refer(r, "base", "holder");
+        const filters = r.has("filters") ? parseSavedFilters(table.filters, (why) => r.fail(why)) : {};
+        assets.push({
+          ...common(r),
+          type: "filtered collection",
+          base,
+          query: r.has("query") ? r.text("query") : "",
+          ...(Object.keys(filters).length > 0 && { filters }),
+        });
+        break;
+      }
       case "list pool":
       case "query pool": {
-        const r = new Reader(table, where, [...ASSET_KEYS, "cards", "query", "filters"]);
+        const r = new Reader(table, where, [...ASSET_KEYS, "cards", "query", "filters", "base"]);
         if (r.has("cards") && r.has("query")) r.fail("a pool has `cards` or `query`, not both");
         if (type === "list pool" && r.has("query")) r.fail("a list pool has `cards`, not `query`");
         if (r.has("filters") && !r.has("query")) r.fail("only a query pool has `filters`");
+        if (r.has("base") && !r.has("query")) r.fail("only a query pool has `base`");
         if (type === "query pool" && !r.has("query")) r.fail("a query pool needs `query`");
         if (kind === "query pool") {
           const filters = r.has("filters") ? parseSavedFilters(table.filters, (why) => r.fail(why)) : {};
+          const base = r.has("base") ? refer(r, "base", "pool") : undefined;
           assets.push({
             ...common(r),
             type: "query pool",
+            ...(base && { base }),
             query: r.text("query"),
             ...(Object.keys(filters).length > 0 && { filters }),
           });
@@ -900,10 +926,31 @@ export function loadV5(text: string): V5Library {
     const fits =
       p.as === "collection"
         ? isA(type, "collection") || isA(type, "checklist") || type === "decklist" || type === "deck"
-        : isA(type, p.as);
+        : p.as === "holder"
+          ? isA(type, "collection")
+          : isA(type, p.as);
     if (!fits) {
       const a = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
-      throw new LibraryFormatError(`${p.where}: ${formatRef(p.ref)} is ${a(type)}, not ${a(p.as)}`);
+      const wanted = p.as === "holder" ? "place, sum or filtered collection" : p.as;
+      throw new LibraryFormatError(`${p.where}: ${formatRef(p.ref)} is ${a(type)}, not ${a(wanted)}`);
+    }
+  }
+
+  // A filtered asset's base may be filtered too, but never, down the chain,
+  // itself. Pinned bases only: a by-name one is resolved when used.
+  const baseOf = new Map<string, string>();
+  for (const a of assets) {
+    if ((a.type === "query pool" || a.type === "filtered collection") && a.base && !a.base.byName) {
+      baseOf.set(pathKey(a.path), pathKey(resolveNames(a.base, a.path)));
+    }
+  }
+  for (const start of baseOf.keys()) {
+    const seen = new Set<string>();
+    for (let k: string | undefined = start; k !== undefined; k = baseOf.get(k)) {
+      if (seen.has(k)) {
+        throw new LibraryFormatError(`${formatPath(byPath.get(start)!.path)}, \`base\`: its bases come back round to it`);
+      }
+      seen.add(k);
     }
   }
 

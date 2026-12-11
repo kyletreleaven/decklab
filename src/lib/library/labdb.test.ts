@@ -123,6 +123,23 @@ query = "usd<1"
 filters = { colors = ["U", "B"], colorField = "identity", colorOp = "containedBy", types = ["Creature"], mvMax = 3 }
 created = 2026-03-01T14:02:11.000Z
 updated = 2026-03-01T14:02:11.000Z
+
+[[asset]]
+path = '/pools/cheap/elves'
+type = "query pool"
+base = '/pools/cheap'
+query = "t:elf"
+created = 2026-03-01T14:02:11.000Z
+updated = 2026-03-01T14:02:11.000Z
+
+[[asset]]
+path = '/Binders/"St. Louis"/creatures'
+type = "filtered collection"
+base = '/Binders/"St. Louis"'
+query = "t:creature"
+filters = { mvMax = 3 }
+created = 2026-03-01T14:02:11.000Z
+updated = 2026-03-01T14:02:11.000Z
 `;
 
 describe("the lab database, against library file version 5", () => {

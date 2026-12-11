@@ -6,7 +6,7 @@ import type { Card } from "./types";
 import { isA, TYPES, type AssetType } from "./ontology";
 import { QueryError } from "./collections";
 import { compileQuery } from "./query";
-import { filtersColumn, filtersOfColumn, searchName, type SavedFilters } from "./filters";
+import { filtersColumn, filtersOfColumn, searchName, toScryfallQuery, type SavedFilters } from "./filters";
 
 /**
  * Reading the new model's tables (`src-tauri/migrations/lab/1000_assets.sql`)
@@ -29,13 +29,30 @@ export interface AssetNode {
   query?: string;
   /** A query pool's *More filters*: with `query`, what it searches. */
   filters?: SavedFilters;
+  /**
+   * A filtered asset's base, by id: absent for a query pool of All Magic,
+   * null when broken — deleted, or by name and not resolved here.
+   */
+  base?: string | null;
 }
 
 /** The asset tree, below the root, siblings in order. */
 export async function assetTree(lab: Sql): Promise<AssetNode[]> {
-  const rows = await lab.select<{ id: string; parent_id: string | null; name: string; type: AssetType; query: string | null; filters: string | null }>(
+  const rows = await lab.select<{
+    id: string;
+    parent_id: string | null;
+    name: string;
+    type: AssetType;
+    query: string | null;
+    filters: string | null;
+    has_base: number;
+    base_id: string | null;
+  }>(
     // No order of their own: by name, as a reader expects.
-    "SELECT id, parent_id, name, type, query, filters FROM assets WHERE id <> 'root' ORDER BY name COLLATE NOCASE, name",
+    `SELECT a.id, a.parent_id, a.name, a.type, a.query, a.filters,
+            r.asset_id IS NOT NULL AS has_base, r.target_id AS base_id
+       FROM assets a LEFT JOIN asset_refs r ON r.asset_id = a.id AND r.role = 'base'
+      WHERE a.id <> 'root' ORDER BY a.name COLLATE NOCASE, a.name`,
   );
   const byParent = new Map<string, typeof rows>();
   for (const r of rows) byParent.set(r.parent_id!, [...(byParent.get(r.parent_id!) ?? []), r]);
@@ -51,9 +68,36 @@ export async function assetTree(lab: Sql): Promise<AssetNode[]> {
         children: build(r.id, p),
         ...(r.query !== null && { query: r.query }),
         ...(r.filters !== null && { filters: filtersOfColumn(r.filters) }),
+        // A by-name base (`&`) is not resolved yet: shown broken, as a deleted one.
+        ...(r.has_base ? { base: r.base_id } : r.type === "filtered collection" && { base: null }),
       };
     });
   return build("root", []);
+}
+
+/**
+ * What a filtered asset searches: the first asset down its chain of bases
+ * that is not filtered — `null` for All Magic — and the saved searches
+ * along the way, its own last, as queries to conjoin. Null when a base is
+ * broken (deleted, or by name), or the chain comes back round.
+ */
+export function filteredRoot(
+  node: AssetNode,
+  byId: ReadonlyMap<string, AssetNode>,
+): { root: AssetNode | null; searches: string[] } | null {
+  const searches: string[] = [];
+  const seen = new Set<string>();
+  let at: AssetNode = node;
+  while (at.type === "query pool" || at.type === "filtered collection") {
+    if (seen.has(at.id)) return null;
+    seen.add(at.id);
+    searches.unshift(toScryfallQuery({ query: at.query ?? "", ...at.filters }).trim());
+    if (at.base === undefined) return { root: null, searches };
+    const base = at.base === null ? undefined : byId.get(at.base);
+    if (!base) return null;
+    at = base;
+  }
+  return { root: at, searches };
 }
 
 /** One copy-holding bucket, as the detail lists it. */
@@ -459,17 +503,60 @@ export async function createQueryPool(
   lab: Sql,
   parentId: string,
   query: string,
-  { name, at = new Date().toISOString(), filters }: { name?: string; at?: string; filters?: SavedFilters } = {},
+  {
+    name,
+    at = new Date().toISOString(),
+    filters,
+    of,
+  }: {
+    name?: string;
+    at?: string;
+    filters?: SavedFilters;
+    /**
+     * The base it searches: a pool makes a query pool of it, a collection a
+     * filtered collection (docs/inventory/asset-tree.md → *Filtered
+     * assets*). Absent, All Magic.
+     */
+    of?: string;
+  } = {},
 ): Promise<string> {
+  let type: "query pool" | "filtered collection" = "query pool";
+  if (of !== undefined) {
+    const [base] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [of]);
+    if (!base) throw new AssetError("No such asset to search.");
+    if (isA(base.type, "collection")) type = "filtered collection";
+    else if (!isA(base.type, "pool")) throw new AssetError("Only a pool or a collection can be filtered.");
+  }
   const text = query.trim();
-  const base = (name ?? searchName(text, filters)) || "Saved search";
+  const named = (name ?? searchName(text, filters)) || FALLBACK_NAME[type];
   const id = crypto.randomUUID();
   await lab.execute(
     `INSERT INTO assets (id, parent_id, name, type, created_at, updated_at, query, filters)
-     VALUES ($1, $2, $3, 'query pool', $4, $4, $5, $6)`,
-    [id, parentId, await freeName(lab, parentId, base), at, text, filtersColumn(filters)],
+     VALUES ($1, $2, $3, $4, $5, $5, $6, $7)`,
+    [id, parentId, await freeName(lab, parentId, named), type, at, text, filtersColumn(filters)],
   );
+  if (of !== undefined) {
+    // Pinned and rooted: it follows the base, and points up as often as not.
+    await lab.execute(
+      "INSERT INTO asset_refs (asset_id, role, target_id, path, rooted, facets) VALUES ($1, 'base', $2, NULL, 1, '')",
+      [id, of],
+    );
+  }
   return id;
+}
+
+/** A search's name before it has a search to be named after. */
+const FALLBACK_NAME: Record<string, string> = {
+  "query pool": "Saved search",
+  "filtered collection": "Filtered",
+};
+
+/**
+ * *Filter asset*: a search of `baseId` as its child, empty, to be typed.
+ * Returns its id.
+ */
+export async function filterAsset(lab: Sql, baseId: string, at = new Date().toISOString()): Promise<string> {
+  return createQueryPool(lab, baseId, "", { of: baseId, name: "Filtered", at });
 }
 
 /** Replace a query pool's search, its text and its filters: its Save. */
@@ -480,7 +567,7 @@ export async function setPoolQuery(
   { filters, at = new Date().toISOString() }: { filters?: SavedFilters; at?: string } = {},
 ): Promise<void> {
   const [me] = await lab.select<{ type: string }>("SELECT type FROM assets WHERE id = $1", [id]);
-  if (me?.type !== "query pool") throw new AssetError("Only a query pool has a query.");
+  if (me?.type !== "query pool" && me?.type !== "filtered collection") throw new AssetError("Only a search has a query.");
   await lab.execute("UPDATE assets SET query = $2, filters = $3, updated_at = $4 WHERE id = $1", [
     id,
     query.trim(),
@@ -560,8 +647,8 @@ export async function nameAfterSearch(lab: Sql, id: string, at = new Date().toIS
     "SELECT type, parent_id, name, query, filters FROM assets WHERE id = $1",
     [id],
   );
-  if (me?.type !== "query pool") throw new AssetError("Only a query pool is named after its search.");
-  const name = await freeName(lab, me.parent_id, searchName(me.query, filtersOfColumn(me.filters)) || "Saved search", id);
+  if (me?.type !== "query pool" && me?.type !== "filtered collection") throw new AssetError("Only a search is named after its search.");
+  const name = await freeName(lab, me.parent_id, searchName(me.query, filtersOfColumn(me.filters)) || FALLBACK_NAME[me.type], id);
   if (name !== me.name) await lab.execute("UPDATE assets SET name = $2, updated_at = $3 WHERE id = $1", [id, name, at]);
   return name;
 }

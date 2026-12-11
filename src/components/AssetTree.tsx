@@ -1,7 +1,7 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CREATABLE, TARGETABLE, type AssetNode, type Creatable } from "../lib/assets";
-import type { AssetType } from "../lib/ontology";
+import { isA, type AssetType } from "../lib/ontology";
 import { formatPath } from "../lib/paths";
 
 /**
@@ -18,6 +18,8 @@ const GLYPH: Record<AssetType, string> = {
   pool: "⌕",
   "list pool": "⌕",
   "query pool": "⌕",
+  // A search of a collection: the collection's glyph would hide that it is one.
+  "filtered collection": "⌕",
   decklist: "◇",
   deck: "◆",
   arrangement: "≡",
@@ -45,6 +47,7 @@ export const OPENABLE: ReadonlySet<AssetType> = new Set([
   "exact checklist",
   "list pool",
   "query pool",
+  "filtered collection",
 ]);
 
 /**
@@ -94,6 +97,7 @@ export function AssetTree({
   onDelete,
   onMove,
   onBuildDeck,
+  onFilter,
   onConvert,
   targetId,
   onTarget,
@@ -113,6 +117,8 @@ export function AssetTree({
   onMove: (node: AssetNode, parent: AssetNode | null) => Promise<void>;
   /** Makes a deck building this decklist, as its child; resolves to the new id. */
   onBuildDeck: (decklist: AssetNode) => Promise<string | null>;
+  /** Makes an empty search of a pool or collection, as its child, and opens it. */
+  onFilter: (node: AssetNode) => Promise<void>;
   /** Changes `node`'s type: lines kept, read anew. */
   onConvert: (node: AssetNode, to: AssetType) => Promise<void>;
   /** The asset `+` adds to, wherever you are: a list pool, for now. */
@@ -404,6 +410,23 @@ export function AssetTree({
                 onClick={() => void buildDeck(menu.node!)}
               >
                 New deck from this decklist
+              </button>
+            </>
+          )}
+          {menu.node && (isA(menu.node.type, "collection") || isA(menu.node.type, "pool")) && (
+            <>
+              <div className="context-menu-divider" />
+              <button
+                role="menuitem"
+                title="A search of this, kept as its child: typed and saved there"
+                onClick={() => {
+                  const node = menu.node!;
+                  setMenu(null);
+                  setOpen((s) => new Set(s).add(node.id));
+                  void onFilter(node);
+                }}
+              >
+                Filter asset
               </button>
             </>
           )}

@@ -203,6 +203,12 @@ cards = []
       [`[[asset]]\npath = '/k'\ntype = "deck"`, /needs `list`/],
       [`[[asset]]\npath = '/d'\ntype = "decklist"\n\n[[asset]]\npath = '/k'\ntype = "deck"\nshows = '/d.arranged.by_mana'`, /needs `list`/],
       [`[[asset]]\npath = '/d'\ntype = "decklist"\n\n[[asset]]\npath = '/e'\ntype = "decklist"\n\n[[asset]]\npath = '/k'\ntype = "deck"\nlist = '/d'\nshows = '/e.arranged.by_mana'`, /not an arrangement of its decklist/],
+      // A filtered asset: a base of the type it searches, never itself down the chain.
+      [`[[asset]]\npath = '/f'\ntype = "filtered collection"\nquery = "t:elf"`, /needs `base`/],
+      [`[[asset]]\npath = '/c'\ntype = "checklist"\ncards = []\n\n[[asset]]\npath = '/f'\ntype = "filtered collection"\nbase = '/c'\nquery = ""`, /a checklist, not a place, sum or filtered collection/],
+      [`[[asset]]\npath = '/p'\ntype = "place"\ncards = []\n\n[[asset]]\npath = '/q'\ntype = "query pool"\nbase = '/p'\nquery = ""`, /a place, not a pool/],
+      [`[[asset]]\npath = '/r'\ntype = "list pool"\ncards = []\nbase = '/r'`, /only a query pool has `base`/],
+      [`[[asset]]\npath = '/a'\ntype = "query pool"\nbase = '/b'\nquery = ""\n\n[[asset]]\npath = '/b'\ntype = "query pool"\nbase = '/a'\nquery = ""`, /come back round/],
     ];
     for (const [body, error] of cases) {
       expect(() => load(body), body).toThrow(LibraryFormatError);

@@ -24,7 +24,8 @@ import {
   type TileGrain,
 } from "../lib/assets";
 import { QueryError } from "../lib/collections";
-import { countActiveFilters, toScryfallQuery, type CardFilter } from "../lib/filters";
+import { countActiveFilters, splitSearch, toScryfallQuery, withinQuery, type CardFilter } from "../lib/filters";
+import { SearchKeeper, type KeepSearch } from "./SearchKeeper";
 import { retained, useRetained } from "../lib/panelState";
 import { availableSorts, comparator, DEFAULT_SORT, direction, type SortKey } from "../lib/sort";
 import { CardFilters } from "./CardFilters";
@@ -422,8 +423,17 @@ export function AssetView({
   onBehind,
   renderBehind,
   refreshKey = 0,
+  search,
 }: {
+  /** The asset drawn: for a filtered one, the end of its chain of bases. */
   node: AssetNode;
+  /**
+   * A filtered asset open, drawing `node` narrowed
+   * (docs/inventory/asset-tree.md → *Filtered assets*): its own search,
+   * kept by `keep`, within its bases' (`within`). Named as itself; its
+   * buttons are `node`'s.
+   */
+  search?: { asset: AssetNode; base: AssetNode; within: string; keep: KeepSearch };
   selectedId: string | null;
   onSelect: (card: Card) => void;
   onHoverCard?: (card: Card | null) => void;
@@ -464,14 +474,16 @@ export function AssetView({
   const [shown, setShown] = useState<Record<string, number>>({});
   // The search, kept as the pool panel keeps its own, under the same key: it
   // carries over when All Magic is drawn behind.
-  const stateKey = `asset:${node.id}`;
-  const [filter, setFilter] = useRetained<CardFilter>(stateKey, "filter", {});
+  const stateKey = `asset:${search?.asset.id ?? node.id}`;
+  const saved = search?.keep.saved;
+  const [filter, setFilter] = useRetained<CardFilter>(stateKey, "filter", saved ? { query: saved.query, ...saved.filters } : {});
   const [showFilters, setShowFilters] = useRetained(stateKey, "showFilters", false);
   // The sort, too: the same fields All Magic behind reads, so both layers keep one order.
   const [sort, setSort] = useRetained<SortKey>(stateKey, "sort", DEFAULT_SORT);
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const activeFilters = countActiveFilters(filter);
-  const query = toScryfallQuery(filter).trim();
+  const ownQuery = toScryfallQuery(filter).trim();
+  const query = search?.within ? withinQuery(search.within, ownQuery) : ownQuery;
   // Half-typed: said, and the last answer kept.
   const [queryError, setQueryError] = useState<string | null>(null);
   const [front, setFront] = useState<Record<"cards" | "printings", Tile[]> | null>(null);
@@ -740,7 +752,12 @@ export function AssetView({
 
   const header = (
     <div className="toolbar">
-      <h1>{node.name}</h1>
+      <h1>{search?.asset.name ?? node.name}</h1>
+        {search ? (
+          <span className="asset-view-path">
+            /{search.asset.path.join("/")} · search of /{search.base.path.join("/")}
+          </span>
+        ) : (
         <span className="asset-view-path">
           {/* One kind to the eye: the toggle says whether it is exact. */}/
           {node.path.join("/")} ·{" "}
@@ -750,6 +767,7 @@ export function AssetView({
               ? "collection"
               : node.type}
         </span>
+        )}
         {(node.type === "checklist" || node.type === "exact checklist") && (
           <div
             className="segmented"
@@ -889,6 +907,13 @@ export function AssetView({
             >
               More filters{activeFilters ? ` (${activeFilters})` : ""}
             </button>
+            {search && (
+              <SearchKeeper
+                keep={search.keep}
+                kept={splitSearch(filter)}
+                onRevert={(s) => setFilter({ query: s.query, ...s.filters })}
+              />
+            )}
             <label className="toggle" title={`Order ${node.name}`}>
               Sort
               {/* Alone, no Scryfall stream: every sort, quantity too. */}
