@@ -1491,6 +1491,46 @@ a.external:hover {
   font-size: 12px;
 }
 
+/* The transfer: the count left, what it would become right. */
+.count-transfer {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid var(--border-strong);
+}
+
+.art-preview .count-transfer button {
+  padding: 2px 6px;
+}
+
+.count-split {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The selected count's finish and attributes, under the carousel. */
+.count-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.count-fields label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-dim, inherit);
+}
+
+.count-fields .count-note input {
+  width: 9em;
+}
+
 .menu-match {
   margin-left: 6px;
   color: var(--accent);

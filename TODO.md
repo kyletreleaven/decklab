@@ -407,8 +407,12 @@ checklist*). Local only, no requests.
       printings and binding*):
       - What `−` takes when the destination holds both a bound and a free
         count of the card.
-      - Splitting a count: bind or Set two of four copies.
-      - Set and the pin on a tile of several counts, from the card panel.
+      - **Full detail** grain, a tile a count; at a coarser grain a tile of
+        several counts has its editor disabled, saying so.
+      - **Find this card in…**, a dialog: every asset holding or asking for
+        the card, *move here* from any. Replaces `FindSection`.
+      - Then remove the top of the card panel (`BucketsSection`), its jobs
+        all moved (`buckets.md` → *The top of the card panel goes*).
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
       `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
       (`buckets.md` → *The gotcha*).

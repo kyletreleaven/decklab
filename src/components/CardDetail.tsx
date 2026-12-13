@@ -57,7 +57,8 @@ export function CardDetail({
   refreshKey,
   lab,
   fixed = false,
-  previewing = null,
+  countEditor = null,
+  staged = null,
   resetKey = 0,
   search = "",
 }: {
@@ -68,10 +69,18 @@ export function CardDetail({
    */
   fixed?: boolean;
   /**
-   * The carousel previewing an asset's tile: *Set* stores the printing shown
-   * on its count, *Reset* goes back. Drawn over the art while it lasts.
+   * The carousel as the selected count's editor (docs/inventory/buckets.md →
+   * *The carousel as the count's editor*): `overlay` over the art while
+   * something is staged — the transfer, Set, Reset — and `fields` under the
+   * carousel, its finish and attributes. Absent, the carousel only browses.
    */
-  previewing?: { set: () => void; reset: () => void; canSet: boolean; bound: boolean } | null;
+  countEditor?: { overlay: ReactNode; fields: ReactNode } | null;
+  /**
+   * The printing staged on the selected tile, while the panel shows that
+   * tile's card: the carousel opens on it, so a hover away and back loses
+   * nothing (bug 014).
+   */
+  staged?: Card | null;
   /** Bumped by Reset: back to the card's own printing. */
   resetKey?: number;
   /** The view's search: printings it matches are marked, and can be the only ones. */
@@ -220,12 +229,14 @@ export function CardDetail({
    * this only fires when a different card arrives.
    */
   useEffect(() => {
-    setPrintingId(card?.id ?? null);
+    setPrintingId(staged && card && staged.oracleId === card.oracleId ? staged.id : (card?.id ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.id]);
 
-  // Reset: back to the tile's own printing, the preview over.
+  // Reset: to what is staged, if anything — a target chosen — else the
+  // tile's own printing.
   useEffect(() => {
-    if (resetKey) setPrintingId(card?.id ?? null);
+    if (resetKey) setPrintingId(staged && card && staged.oracleId === card.oracleId ? staged.id : (card?.id ?? null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
 
@@ -457,29 +468,7 @@ export function CardDetail({
           {/* Controls overlay the art rather than sitting above it, matching the
               wall tiles. Hover-only, and bottom-centre so they clear the
               carousel arrows at the left and right edges. */}
-          {previewing && (
-            <div className="art-preview">
-              <span
-                className={previewing.canSet ? undefined : "hint-wrap"}
-                title={previewing.canSet ? undefined : "This tile is several counts: change one from the list below"}
-              >
-                <button
-                  disabled={!previewing.canSet}
-                  title={
-                    previewing.bound
-                      ? `Record these copies as ${printingLabel(shown)}`
-                      : `Suggest ${printingLabel(shown)} for these copies`
-                  }
-                  onClick={previewing.set}
-                >
-                  Set
-                </button>
-              </span>
-              <button title="Back to the tile's printing" onClick={previewing.reset}>
-                Reset
-              </button>
-            </div>
-          )}
+          {countEditor?.overlay}
 
           <div className="art-controls">
             <span className="printing-qty">
@@ -658,6 +647,8 @@ export function CardDetail({
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </div>
+
+        {countEditor?.fields}
 
         {printingsError && (
           <div className="status error" style={{ borderBottom: "none" }}>

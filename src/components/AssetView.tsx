@@ -1,5 +1,6 @@
 import { ask } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ContextMenu } from "./ContextMenu";
 import {
   builtContents,
   checkedContents,
@@ -439,6 +440,8 @@ export function AssetView({
   selectedSource = null,
   onRebucket,
   onSearched,
+  targetRefusal,
+  onTargetTile,
 }: {
   /** Whose counts the selection is: a tile is outlined only in that source's section. */
   selectedSource?: string | null;
@@ -446,6 +449,13 @@ export function AssetView({
   onRebucket?: (assetId: string, from: Bucket, to: Bucket, n: number) => Promise<void>;
   /** The search as it changes, for the carousel to mark what matches. */
   onSearched?: (query: string) => void;
+  /**
+   * Right-click *Set as carousel target*: why this count cannot be where the
+   * selected count's copies go — null, it can. Absent, no such item.
+   */
+  targetRefusal?: (bucket: Bucket, homeId: string) => string | null;
+  /** Stage this count, drawn as `card`, as the selected count's target. */
+  onTargetTile?: (bucket: Bucket, card: Card, homeId: string) => void;
   /** Every checklist in the tree, for a collection's *Checks*. */
   checklists?: AssetNode[];
   /** Points a collection at its goal, or none. Absent, *Checks* is read-only. */
@@ -502,6 +512,11 @@ export function AssetView({
   const [pulling, setPulling] = useState(false);
   // A deck whose decklist no longer exists: drawn from its places instead.
   const [lost, setLost] = useState(false);
+  // A tile's right-click menu: where, and for which count.
+  const [tileMenu, setTileMenu] = useState<{ x: number; y: number; bucket: Bucket; card: Card; homeId: string } | null>(
+    null,
+  );
+  const closeTileMenu = useCallback(() => setTileMenu(null), []);
   const [shown, setShown] = useState<Record<string, number>>({});
   // The search, kept as the pool panel keeps its own, under the same key: it
   // carries over when All Magic is drawn behind.
@@ -850,6 +865,11 @@ export function AssetView({
       onClick={() => {
         onSelect(t.card);
         if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", h?.b);
+      }}
+      onContextMenu={(e) => {
+        if (!h || !targetRefusal) return;
+        e.preventDefault();
+        setTileMenu({ x: e.clientX, y: e.clientY, bucket: h.b, card: t.card, homeId: h.id });
       }}
       onMouseEnter={() => onHoverCard?.(t.card)}
       onMouseLeave={() => onHoverCard?.(null)}
@@ -1350,6 +1370,25 @@ export function AssetView({
           );
         })}
       </div>
+      {tileMenu && targetRefusal && (() => {
+        const why = targetRefusal(tileMenu.bucket, tileMenu.homeId);
+        return (
+          <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
+            <span className={why ? "hint-wrap" : undefined} title={why ?? "The selected count's copies go here: choose how many, then Set"}>
+              <button
+                role="menuitem"
+                disabled={!!why}
+                onClick={() => {
+                  onTargetTile?.(tileMenu.bucket, tileMenu.card, tileMenu.homeId);
+                  setTileMenu(null);
+                }}
+              >
+                Set as carousel target
+              </button>
+            </span>
+          </ContextMenu>
+        );
+      })()}
     </div>
   );
 }

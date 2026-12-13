@@ -1,0 +1,119 @@
+import { CONDITIONS } from "../lib/assets";
+import type { CountFields, Flag } from "../lib/countEdit";
+
+/** Finishes to offer when the printing is not known. */
+export const ANY_FINISHES = ["nonfoil", "foil", "etched"];
+
+/**
+ * The selected count's finish and attributes, under the carousel: staged,
+ * like its printing, until Set (docs/inventory/buckets.md → *The carousel as
+ * the count's editor*).
+ */
+export function CountFieldsRow({
+  fields,
+  finishes,
+  onChange,
+}: {
+  fields: CountFields;
+  /** What the staged printing comes in; a finish it does not is kept, and flagged. */
+  finishes: string[];
+  onChange: (f: CountFields) => void;
+}) {
+  const set = <K extends keyof CountFields>(k: K, v: CountFields[K]) => onChange({ ...fields, [k]: v });
+  const flag = (name: string, k: "signed" | "altered") => (
+    <label>
+      {name}
+      <select value={fields[k]} onChange={(e) => set(k, e.target.value as Flag)}>
+        <option value="">—</option>
+        <option value="yes">yes</option>
+        <option value="no">no</option>
+      </select>
+    </label>
+  );
+  return (
+    <div className="count-fields">
+      <label>
+        Finish
+        <select value={fields.finish} onChange={(e) => set("finish", e.target.value)}>
+          <option value="">—</option>
+          {[...new Set([...finishes, ...(fields.finish ? [fields.finish] : [])])].map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Condition
+        <select value={fields.condition} onChange={(e) => set("condition", e.target.value)}>
+          <option value="">—</option>
+          {CONDITIONS.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </label>
+      {flag("Signed", "signed")}
+      {flag("Altered", "altered")}
+      <label className="count-note">
+        Note
+        <input value={fields.note} onChange={(e) => set("note", e.target.value)} />
+      </label>
+    </div>
+  );
+}
+
+/**
+ * Over the carousel's art while something is staged: the transfer — the
+ * count left, the bucket it would become right, `⇤ ← → ⇥` moving copies
+ * between them — then Set, which commits it, and Reset, which drops it all.
+ */
+export function CountOverlay({
+  transfer,
+  onCross,
+  set,
+  onSet,
+  onReset,
+}: {
+  /** Absent: nothing to split — a target the count already is, or one copy and none held. */
+  transfer?: { left: number; right: number; crossing: number };
+  /** The number crossing, as the arrows leave it; ±Infinity for all. */
+  onCross: (n: number) => void;
+  /** Set's state: disabled, and why, or what it will do. */
+  set: { disabled: boolean; title: string };
+  onSet: () => void;
+  onReset: () => void;
+}) {
+  return (
+    <div className="art-preview">
+      {transfer && (
+        <span className="count-transfer">
+          <button title="All stay as they are" disabled={transfer.right === 0} onClick={() => onCross(-Infinity)}>
+            ⇤
+          </button>
+          <button title="One fewer changes" disabled={transfer.right === 0} onClick={() => onCross(transfer.crossing - 1)}>
+            ←
+          </button>
+          <span className="count-split" title="Left as they are │ changed">
+            {transfer.left} │ {transfer.right}
+          </span>
+          <button title="One more changes" disabled={transfer.left === 0} onClick={() => onCross(transfer.crossing + 1)}>
+            →
+          </button>
+          <button title="All change" disabled={transfer.left === 0} onClick={() => onCross(Infinity)}>
+            ⇥
+          </button>
+        </span>
+      )}
+      <span className={set.disabled ? "hint-wrap" : undefined} title={set.title}>
+        <button disabled={set.disabled} onClick={onSet}>
+          Set
+        </button>
+      </span>
+      <button title="Drop everything staged: back to the tile's own" onClick={onReset}>
+        Reset
+      </button>
+    </div>
+  );
+}

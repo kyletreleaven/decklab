@@ -202,10 +202,14 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   library file (`[all_magic]`), and used by every view for a free bucket of
   the card where nothing closer says
 - **Managing printings and binding** (`docs/inventory/buckets.md`):
-  - On an asset's tile the carousel previews; **Set**, over the carousel,
-    stores it (a free
-    count's suggestion, a bound count's printing, merging), **Reset** goes
-    back.
+  - On an asset's tile the carousel is the count's **editor**: its printing,
+    and under it finish, condition, signed, altered and note, all staged;
+    over the art a transfer `⇤ ← 3 │ 1 → ⇥` choosing how many change (a
+    split), **Set** committing, **Reset** dropping it all. A target held
+    already starts from the split as it is. A hover keeps what is staged;
+    a selection ends it.
+  - Right-click another tile of the card, *Set as carousel target*: its
+    count staged as where the copies go. Within one place.
   - The **pin** 📌: on an asset's tile, bound or free, toggled; drawn only
     where a count differs from its type's default (a place binds). On All
     Magic's tile at Cards, whether `+` adds the printing shown or the card.

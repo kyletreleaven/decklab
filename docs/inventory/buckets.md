@@ -326,6 +326,74 @@ The card panel's `− n +` keep adding the carousel's printing, bound, to
 the target. **Not yet decided:** what `−` takes when the destination holds
 both a bound and a free line of the card.
 
+**The carousel as the count's editor** (built). Selecting an
+asset's tile makes the carousel the editor of its count, everything staged
+until **Set**:
+
+- **Printing**: rotate, as now.
+- **Finish and attributes**: controls beside it — finish, condition,
+  signed, and the rest of the fixed set (*Attributes*). An All Magic tile
+  has none: those describe copies, not printings.
+- **How many**: a transfer between the tile's count, left, and the staged
+  bucket, right — `⇤ ← 3 │ 1 → ⇥`: all left, one left, one right, all
+  right. It stages; nothing moves until Set, one `moveLines` of the right
+  number. All right by default, so rotating and pressing Set moves the
+  whole count, as before. Fewer than all is a **split**, by printing,
+  finish or attributes alike (*two of these four are LP*). No arrows
+  where there is nothing to split: one copy, and none held already.
+- **The split and the target are independent**: changing the printing,
+  finish or attributes keeps the split, and moving the split keeps the
+  target.
+- **A target there is already a tile for starts from the split as it is**:
+  the tile's count left, the target's right — `3 │ 1` for three
+  unrecorded and one M10 LP — and the arrows rebalance either way, `←`
+  moving copies back out of the target. Set commits the difference, one
+  `moveLines` whichever way.
+- **The split is the number crossing, one for the whole staged edit** —
+  not two totals, nor one a target. Staged *2 cross*, a new target reads
+  `2 │ 2` of four and one holding one already `2 │ 3`; Set moves 2 into
+  whichever is staged. Untouched, it defaults by the target: all for a new
+  one, so rotating and pressing Set moves the whole count; none for an
+  existing one, so Set does nothing by accident, disabled until the arrows
+  move. Touched, it is kept across targets, clamped to what each allows.
+  A first answer, to revisit once it is seen.
+- **Reset** drops everything staged, the split included.
+- **A tile as the target**: right-click another of the card's tiles, *Set
+  as carousel target*, and its count is staged as where the copies go —
+  printing, binding, finish, attributes — to adjust from, the split kept.
+  Greyed out, saying why, where it cannot be: another card, the count
+  itself, another place (a move between places is another operation), or
+  no single count selected.
+
+**The staged edit is the selected tile's, not the carousel's.** It lives with
+the selection, so hovering another tile — which shows that card in the
+panel, read-only, with no Set, Reset or arrows — loses nothing: back on the
+selected card, the carousel opens on the staged printing, the split as
+left. Only a new selection, Set or Reset ends it (bug 014 was the
+carousel keeping it alone).
+
+A split by printing alone can also be done with *Show beside*: `+` on the
+candidate, `−` on the free count. A split by finish or attributes cannot,
+All Magic having no *LP* to add; it needs the transfer.
+
+**The top of the card panel goes.** Its list of the card's counts in the
+asset (`BucketsSection`) did four jobs, each now elsewhere:
+
+| Job | Now |
+| --- | --- |
+| a count's printing, bound or free | the carousel's Set, and the pin |
+| its finish and attributes, and splits | the carousel's editor and its transfer |
+| a tile of several counts | the **Full detail** grain, a tile a count, so every tile is one count to edit; at a coarser grain such a tile's editor is disabled, saying so |
+| where else the card is (`FindSection`, for a deck's missing card) | **Find this card in…**, a dialog |
+
+**Find this card in…** (design, not built): every asset holding the card or
+asking for it, its counts in each, and *move here* from any of them into
+the asset open. Opened from the card panel and a tile's menu. It
+generalises `FindSection`, which offers one collection at a time and only
+for a card a deck lacks. It is where copies move **between places** — a
+physical move, where the carousel's editor only corrects the record of
+copies that stay put; the two are kept apart, though `moveLines` does both.
+
 ### Drawing a pattern at printing grain
 
 **Grain in a view is only a way of drawing a set.** Toggling it changes no
@@ -349,7 +417,9 @@ So at printing grain, "Sol Ring, any" and "Sol Ring, C21" are two rows:
 slightly redundant, true to the lines. Listing every printing an "any" row
 could be would be a separate action, not the view, and may cost a request
 per card whose printings the store lacks. **Full detail**, a third value
-that drops nothing and shows buckets as written, is for later.
+that drops nothing and shows buckets as written — a tile a count — is for
+later, and is what makes every tile editable (*Managing printings and
+binding* → *The top of the card panel goes*).
 
 **All Magic holds ∞ in every bucket at both grains**: ∞ of "Sol Ring" and ∞
 of each printing. Each printing projects into its card, and ∞ onto ∞, so
