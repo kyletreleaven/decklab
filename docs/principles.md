@@ -34,3 +34,19 @@ Why: an enabled control says "you can choose here". When there is nothing
 to choose, that is a small lie, and a reader who opens it to find one item
 has spent a click learning nothing. Disabled, the control answers the
 question at a glance. Applied as controls are touched, not in one sweep.
+
+## Decide locally first
+
+**Answer from the card store before asking Scryfall.** Every card an asset
+holds is in the store, with Scryfall's data, and the local compiler answers
+most searches over it (`src/lib/query/`). **Where the store cannot decide**
+— a term the compiler refuses, a print run not yet complete — **a request
+is fine**: through `scheduledFetch`, and only for what the store could not
+answer, never in place of a local answer that would do.
+
+Why: a local answer is instant, works offline, and costs Scryfall nothing,
+a free service whose requests are its cost (`CLAUDE.md` → *Rate limits*).
+Asking it first, for exactness or simplicity, grows requests with use where
+a local answer does not; asking it for the rest is what it is for. First applied to the card panel's *Matching only* toggle
+([`inventory/buckets.md`](inventory/buckets.md) → *Managing printings and
+binding*).
