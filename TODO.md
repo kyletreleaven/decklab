@@ -407,10 +407,14 @@ checklist*). Local only, no requests.
       printings and binding*):
       - What `−` takes when the destination holds both a bound and a free
         count of the card.
-      - **Full detail** grain, a tile a count; at a coarser grain a tile of
-        several counts has its editor disabled, saying so.
+      - **Full detail** grain, a tile a count: one toggle *Cards | Printings
+        | Full detail* for any asset, All Magic behind stopping at
+        Printings; kept once for both toolbars, with bug 013. At a coarser
+        grain a tile of several counts has its editor disabled, saying so.
       - **Find this card in…**, a dialog: every asset holding or asking for
-        the card, *move here* from any. Replaces `FindSection`.
+        the card, *move here* from any — the place for moves between
+        places. From the card panel, any tile's right-click, a goal's
+        lacking tile. Replaces `FindSection`.
       - Then remove the top of the card panel (`BucketsSection`), its jobs
         all moved (`buckets.md` → *The top of the card panel goes*).
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that

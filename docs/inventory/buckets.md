@@ -388,7 +388,9 @@ asset (`BucketsSection`) did four jobs, each now elsewhere:
 
 **Find this card in…** (design, not built): every asset holding the card or
 asking for it, its counts in each, and *move here* from any of them into
-the asset open. Opened from the card panel and a tile's menu. It
+the asset open. Opened from the card panel, from any tile's right-click —
+All Magic's too: it asks for every card, so any card is one to find — and
+as a button on a goal's lacking tile, its main use. It
 generalises `FindSection`, which offers one collection at a time and only
 for a card a deck lacks. It is where copies move **between places** — a
 physical move, where the carousel's editor only corrects the record of
@@ -420,6 +422,20 @@ per card whose printings the store lacks. **Full detail**, a third value
 that drops nothing and shows buckets as written — a tile a count — is for
 later, and is what makes every tile editable (*Managing printings and
 binding* → *The top of the card panel goes*).
+
+**One toggle, three values** (design, not built): *Cards | Printings | Full
+detail*, a chain, each splitting the last — by printing, then by finish,
+attributes and binding. An asset alone takes all three, a choice where
+today the type decides (a place merged by card, a checklist a tile per
+count; checklists keep Full detail as their default). **All Magic goes
+down to Printings, no further**: finish, attributes and binding describe
+copies, and it has none. So with All Magic behind, Full detail draws it at
+Printings and the asset's copies a tile a count — several counts of one
+printing, an NM and an LP, taking its candidate's place together, as
+*Show beside* already places several tiles at one. Free counts are placed
+as at Printings. The asset view and the pool panel drawing All Magic behind
+have a toolbar each (bug 013): the toggle is kept once, retained as the
+search should be, and read by both.
 
 **All Magic holds ∞ in every bucket at both grains**: ∞ of "Sol Ring" and ∞
 of each printing. Each printing projects into its card, and ∞ onto ∞, so
