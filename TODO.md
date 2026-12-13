@@ -409,7 +409,11 @@ checklist*). Local only, no requests.
         display layer; the carousel sets it on an All Magic tile. Replaces
         `activePrintings` in App state, which only All Magic's own tiles
         read and a restart loses.
-      - On an asset's tile, the carousel previews; **Set** / **Reset**.
+      - On an asset's tile, the carousel previews; **Set** / **Reset**. On
+        All Magic's at Printings, it does not rotate.
+      - The carousel's printings: all, the search's matches marked;
+        **Matching only** narrows them. Local first; one request per card
+        selected where the compiler refuses the search.
       - The **pin**: binding on an asset's tile, what `+` adds on All
         Magic's; defaults by asset type; drawn only as the exception.
       - Open: what `−` takes when both a bound and a free line exist.

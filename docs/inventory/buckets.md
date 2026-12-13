@@ -259,9 +259,25 @@ unset, it is Scryfall's pick, so Scryfall's stops being a layer of its
 own. Stored as suggestions are — in the lab, in the dump — not in app
 state.
 
-**The carousel manages only the display printing.** On an All Magic tile,
-choosing a printing sets All Magic's suggestion for the card, freely. On
-an asset's tile it **previews**: the tile draws the printing chosen, and
+**The carousel manages only the display printing**, of the selected tile —
+whose tile it is decides, not the view, so All Magic's tiles behind an
+asset act as All Magic's. It never moves the selection. On an All Magic
+tile at Cards, choosing a printing sets All Magic's suggestion for the
+card, freely. On an All Magic tile at Printings it does not rotate: the
+tile *is* that printing, and there is nothing to choose.
+
+**Which printings it rotates through**: all of the card's, those the
+view's search matches marked. A checkbox by the carousel, **Matching
+only**, narrows it to the marked. Both are decided **locally**
+([`principles.md`](../principles.md) → *Decide locally first*): the
+carousel's printings are in the store once fetched, and the search is
+asked of each by the local compiler. Where it refuses a term, one request
+answers it — `oracleid:<card> (<search>) unique=prints`, per card selected,
+through `scheduledFetch` — and the marks wait for it. All, by default,
+because at Cards the choice sets the card's
+suggestion everywhere, not for this search alone.
+
+On an asset's tile the carousel **previews**: the tile draws the printing chosen, and
 nothing is stored until **Set**, which stores it — a free line's
 suggestion, or a bound line's printing, which is a change to the record
 (*these copies are M10*), merging into a line of that printing if there is
