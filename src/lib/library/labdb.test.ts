@@ -51,6 +51,11 @@ version = 5
 [attributes]
 condition = "condition"
 
+[all_magic]
+shown = [
+  { card = "Sol Ring", set = "c21", number = "263" },
+]
+
 [[asset]]
 path = '/Binders/"St. Louis"'
 type = "place"
@@ -167,6 +172,23 @@ describe("the lab database, against library file version 5", () => {
     }
     expect((await readLab(sqlOver(db), sqlOver(cards), { only: ["Binders"] })).assets).toEqual([{ path: ["Binders"], type: "folder" }]);
     expect((await readLab(sqlOver(db), sqlOver(cards), { only: ["Nowhere"] })).assets).toEqual([]);
+  });
+
+  it("stores All Magic's suggestions a card each, and refuses two for one card", async () => {
+    await writeLab(sqlOver(db), sqlOver(cards), loadV5(FILE), { fetchMissing: noFetch });
+    expect(db.prepare("SELECT oracle_id, printing_id FROM all_magic_shown").all()).toEqual([
+      { oracle_id: SOL, printing_id: "sol-c21" },
+    ]);
+    const twice = FILE.replace(
+      `{ card = "Sol Ring", set = "c21", number = "263" },`,
+      `{ card = "Sol Ring", set = "c21", number = "263" },\n  { set = "cmr", number = "472" },`,
+    );
+    await expect(writeLab(sqlOver(lab()), sqlOver(cards), loadV5(twice), { fetchMissing: noFetch })).rejects.toThrow(
+      /two suggestions for/,
+    );
+    // The name, when given, must be the printing's card.
+    const wrong = FILE.replace(`{ card = "Sol Ring", set = "c21"`, `{ card = "Lightning Bolt", set = "c21"`);
+    await expect(writeLab(sqlOver(lab()), sqlOver(cards), loadV5(wrong), { fetchMissing: noFetch })).rejects.toThrow();
   });
 
   it("stores absent as '' and '{}', never NULL, and implied folders as rows", async () => {

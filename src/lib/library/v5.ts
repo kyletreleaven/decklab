@@ -134,6 +134,18 @@ export interface V5Library {
    * their own; a dump writes them in the canonical one (`canonicalV5`).
    */
   assets: Asset[];
+  /**
+   * All Magic's suggested printings, one a card: how a card is drawn where
+   * nothing closer says (docs/inventory/buckets.md → *Managing printings and
+   * binding*). Written as `[all_magic] shown`; left out, none.
+   */
+  shown?: AllMagicShown[];
+}
+
+/** A printing suggested for its card in All Magic. `card` is the name, for reading. */
+export interface AllMagicShown {
+  card?: string;
+  printing: Printing;
 }
 
 /* ---------- canonical order ---------- */
@@ -231,6 +243,15 @@ export function canonicalV5(lib: V5Library): V5Library {
         default:
           return a;
       }
+    }),
+    ...(lib.shown?.length && {
+      shown: [...lib.shown].sort(
+        (a, b) =>
+          byText(a.card ?? "", b.card ?? "") ||
+          byText(a.printing.set, b.printing.set) ||
+          byText(a.printing.number, b.printing.number) ||
+          byText(a.printing.lang, b.printing.lang),
+      ),
     }),
   };
 }
@@ -371,6 +392,17 @@ export function dumpV5(library: V5Library): string {
   const attrs = Object.entries(lib.attributes);
   if (attrs.length) {
     out.push("", "[attributes]", ...attrs.map(([k, t]) => `${key(k)} = ${str(t)}`));
+  }
+
+  if (lib.shown?.length) {
+    const rows = lib.shown.map((s) => {
+      const fields: Field[] = [];
+      if (s.card !== undefined) fields.push(["card", str(s.card)]);
+      fields.push(["set", str(s.printing.set)], ["number", str(s.printing.number)]);
+      if (s.printing.lang !== "en") fields.push(["lang", str(s.printing.lang)]);
+      return inline(fields);
+    });
+    out.push("", "[all_magic]", list("shown", rows));
   }
 
   for (let i = 0; i < lib.assets.length; i++) {
@@ -664,7 +696,21 @@ export function loadV5(text: string): V5Library {
         : `this is version ${String(doc.version)}; this loader reads version ${VERSION}`,
     );
   }
-  const top: Reader = new Reader(doc, "library", ["format", "version", "attributes", "asset"]);
+  const top: Reader = new Reader(doc, "library", ["format", "version", "attributes", "all_magic", "asset"]);
+
+  // All Magic's suggestions: a printing a card, by set and number.
+  let shown: AllMagicShown[] | undefined;
+  if (doc.all_magic !== undefined) {
+    if (!isTable(doc.all_magic)) top.fail("`all_magic` must be a table");
+    const am = new Reader(doc.all_magic, "all_magic", ["shown"]);
+    shown = am.tables("shown").map((t, j) => {
+      const r = new Reader(t, `all_magic, shown ${j + 1}`, ["card", "set", "number", "lang"]);
+      const printing = readPrinting(r);
+      if (!printing) r.fail("a suggestion needs `set` and `number`");
+      const card = r.optText("card");
+      return { ...(card !== undefined && { card }), printing: printing! };
+    });
+  }
 
   const attributes: Record<string, AttributeType> = {};
   const declared = doc.attributes;
@@ -981,5 +1027,5 @@ export function loadV5(text: string): V5Library {
     }
   }
 
-  return { attributes, assets };
+  return { attributes, assets, ...(shown?.length ? { shown } : {}) };
 }

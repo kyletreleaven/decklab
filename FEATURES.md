@@ -197,6 +197,10 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   lacking cards dimmed with `+` to add them, then the rest — with
   `held/asked` on a card short or over, All Magic behind or not. Against
   an at-least checklist, what it does not list is not its business
+- **All Magic's suggested printings**: the carousel on an All Magic tile
+  chooses how the card is drawn — stored, kept across restarts and in the
+  library file (`[all_magic]`), and used by every view for a free bucket of
+  the card where nothing closer says
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are

@@ -399,7 +399,14 @@ export async function writeLab(
   const stamp = now();
   const fetchMissing =
     options.fetchMissing ?? (async (ids: Identifier[]) => (await import("../scryfall")).resolveIdentifiers(ids));
-  const { resolve, fetched } = await resolveBuckets(lib.assets.flatMap(bucketsOf), cards, fetchMissing);
+  // All Magic's suggestions are checked as lines are: the name, if given,
+  // must be the printing's card.
+  const suggestions = (lib.shown ?? []).map((s): Bucket => ({ card: s.card, printing: s.printing, attrs: {} }));
+  const { resolve, fetched } = await resolveBuckets(
+    [...lib.assets.flatMap(bucketsOf), ...suggestions],
+    cards,
+    fetchMissing,
+  );
   const bucket = (b: Bucket) => {
     const s = resolve(b);
     return BUCKET_COLUMNS.map((c) => s[c]);
@@ -503,6 +510,16 @@ export async function writeLab(
   await insertRows(sql, "pool_members", ["asset_id", ...BUCKET_COLUMNS, "added_at"], poolMembers);
   await insertRows(sql, "piles", ["id", "arrangement_id", "position", "name", "query"], pileRows);
   await insertRows(sql, "pile_members", ["pile_id", ...BUCKET_COLUMNS, "added_at"], pileMembers);
+
+  const shownRows = new Map<string, string>();
+  for (const b of suggestions) {
+    const s = resolve(b);
+    if (shownRows.has(s.oracle_id)) {
+      throw new LibraryFormatError(`all_magic: two suggestions for ${b.card ?? s.oracle_id}; a card has one`);
+    }
+    shownRows.set(s.oracle_id, s.printing_id);
+  }
+  await insertRows(sql, "all_magic_shown", ["oracle_id", "printing_id"], [...shownRows]);
 
   return {
     assets: assetRows.length,
@@ -625,7 +642,14 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
 
   // What the file says about each card, from the store.
   const all = [...countedLines, ...poolMembers, ...pileMembers];
-  const printingIds = [...new Set(all.flatMap((l) => [l.printing_id, l.shown_id]).filter((p) => p !== ""))];
+  // All Magic's suggestions belong to the whole library, not to one asset.
+  const shownRows =
+    scope === null
+      ? await sql.select<{ oracle_id: string; printing_id: string }>("SELECT oracle_id, printing_id FROM all_magic_shown")
+      : [];
+  const printingIds = [
+    ...new Set([...all.flatMap((l) => [l.printing_id, l.shown_id]), ...shownRows.map((r) => r.printing_id)].filter((p) => p !== "")),
+  ];
   const printingRows = await inChunks(printingIds, (chunk) =>
     cards.select<PrintingRow>(
       `SELECT id, oracle_id, name, set_code, collector_number,
@@ -820,5 +844,11 @@ export async function readLab(sql: Sql, cards: Sql, { only }: { only?: string[] 
     const more = problems.length > 10 ? `\n…and ${problems.length - 10} more` : "";
     throw new LibraryFormatError(`Cannot dump this lab:\n${shown}${more}`);
   }
-  return canonicalV5({ attributes, assets });
+  // A suggestion whose printing the store has lost is dropped, not a problem:
+  // it is display only, and the card falls back to Scryfall's pick.
+  const suggested = shownRows.flatMap((r) => {
+    const p = printings.get(r.printing_id);
+    return p ? [{ card: p.name, printing: { set: p.set_code, number: p.collector_number, lang: p.lang } }] : [];
+  });
+  return canonicalV5({ attributes, assets, ...(suggested.length ? { shown: suggested } : {}) });
 }

@@ -1,7 +1,7 @@
 import { rowToCard, type CardRow } from "./db";
 import { badName, parseRef, pathKey } from "./paths";
 import type { Sql } from "./sql";
-import { scryfallLayer, standIns, type Layer } from "./standIn";
+import { displayLayers, standIns, type Layer } from "./standIn";
 import type { Card } from "./types";
 import { isA, TYPES, type AssetType } from "./ontology";
 import { QueryError } from "./collections";
@@ -296,7 +296,7 @@ export async function lineContents(
   {
     by = "card",
     query,
-    layers = [scryfallLayer(store)],
+    layers = displayLayers(lab, store),
   }: { by?: TileGrain; query?: string; layers?: Layer[] } = {},
 ): Promise<Tile[]> {
   const lines = await lab.select<LineRow>(
@@ -360,7 +360,7 @@ export async function sumContents(
   lab: Sql,
   store: Sql,
   id: string,
-  { by = "card", query, layers = [scryfallLayer(store)] }: { by?: TileGrain; query?: string; layers?: Layer[] } = {},
+  { by = "card", query, layers = displayLayers(lab, store) }: { by?: TileGrain; query?: string; layers?: Layer[] } = {},
 ): Promise<Tile[]> {
   return tiles(store, await matching(store, await sumLines(lab, id), query, layers), layers, by);
 }
@@ -381,7 +381,7 @@ export async function deckContents(
   lab: Sql,
   store: Sql,
   deckId: string,
-  layers = [scryfallLayer(store)],
+  layers = displayLayers(lab, store),
   /** Checklist zones a tile per line, as their own view draws them. */
   perLine = false,
 ): Promise<ZoneContents[]> {
@@ -919,7 +919,7 @@ export async function builtContents(
   lab: Sql,
   store: Sql,
   deckId: string,
-  layers = [scryfallLayer(store)],
+  layers = displayLayers(lab, store),
 ): Promise<BuiltZone[] | null> {
   const list = await deckList(lab, deckId);
   let listId = list?.id;
@@ -1002,7 +1002,7 @@ export async function checkedContents(
   store: Sql,
   checklistId: string,
   held: Tile[],
-  { query, layers = [scryfallLayer(store)] }: { query?: string; layers?: Layer[] } = {},
+  { query, layers = displayLayers(lab, store) }: { query?: string; layers?: Layer[] } = {},
 ): Promise<Checked | null> {
   const [goal] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [checklistId]);
   if (goal?.type !== "checklist" && goal?.type !== "exact checklist") return null;
@@ -1313,7 +1313,7 @@ export async function memberContents(
   lab: Sql,
   store: Sql,
   poolId: string,
-  { by = "card", query, layers = [scryfallLayer(store)] }: { by?: TileGrain; query?: string; layers?: Layer[] } = {},
+  { by = "card", query, layers = displayLayers(lab, store) }: { by?: TileGrain; query?: string; layers?: Layer[] } = {},
 ): Promise<Tile[]> {
   const lines = await lab.select<LineRow>(
     "SELECT oracle_id, printing_id, finish, attrs, shown_id, 1 AS qty FROM pool_members WHERE asset_id = $1",
@@ -1659,5 +1659,34 @@ export async function suggestPrintingsOf(
     decklistId,
     { where: `lines.printing_id = '' AND ${pick} IS NOT NULL`, printing: "''", shown: pick, params: [JSON.stringify(Object.fromEntries(printings))] },
     at,
+  );
+}
+
+/**
+ * All Magic's suggested printings, card to printing id: how a card is drawn
+ * where nothing closer says (docs/inventory/buckets.md → *Managing printings
+ * and binding*).
+ */
+export async function allMagicSuggestions(lab: Sql): Promise<Map<string, string>> {
+  const rows = await lab.select<{ oracle_id: string; printing_id: string }>(
+    "SELECT oracle_id, printing_id FROM all_magic_shown",
+  );
+  return new Map(rows.map((r) => [r.oracle_id, r.printing_id]));
+}
+
+/**
+ * Suggest a printing for a card in All Magic — the carousel's choice on one
+ * of its tiles — or, with null, go back to Scryfall's pick. Display only:
+ * no bucket changes.
+ */
+export async function suggestInAllMagic(lab: Sql, oracleId: string, printingId: string | null): Promise<void> {
+  if (printingId === null) {
+    await lab.execute("DELETE FROM all_magic_shown WHERE oracle_id = $1", [oracleId]);
+    return;
+  }
+  await lab.execute(
+    `INSERT INTO all_magic_shown (oracle_id, printing_id) VALUES ($1, $2)
+     ON CONFLICT (oracle_id) DO UPDATE SET printing_id = excluded.printing_id`,
+    [oracleId, printingId],
   );
 }

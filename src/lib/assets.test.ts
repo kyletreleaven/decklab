@@ -19,6 +19,8 @@ import {
   setBase,
   setChecks,
   checkedContents,
+  allMagicSuggestions,
+  suggestInAllMagic,
   missesGoal,
   baseRefusal,
   type AssetNode,
@@ -146,6 +148,23 @@ describe("the lab's assets, for display", () => {
       ["Lightning Bolt", 6, "bolt-2x2", false, 3],
       ["Sol Ring", 2, "sol-cmr", true, 1],
     ]);
+  });
+
+  it("draws a free bucket as All Magic suggests, over Scryfall's pick, until the suggestion is cleared", async () => {
+    const red = (await assetTree(sqlOver(db)))[0].children[0];
+    const sol = async () =>
+      (await lineContents(sqlOver(db), sqlOver(cards), red.id)).find((t) => t.oracleId === "sol")!.card.id;
+    await suggestInAllMagic(sqlOver(db), "sol", "sol-c21");
+    expect(await allMagicSuggestions(sqlOver(db))).toEqual(new Map([["sol", "sol-c21"]]));
+    expect(await sol()).toBe("sol-c21");
+    // Chosen again: replaced, still one a card.
+    await suggestInAllMagic(sqlOver(db), "sol", "sol-cmr");
+    expect((await allMagicSuggestions(sqlOver(db))).size).toBe(1);
+    await suggestInAllMagic(sqlOver(db), "sol", null);
+    expect(await sol()).toBe("sol-cmr"); // Scryfall's pick again
+    // A printing the store no longer has abstains.
+    await suggestInAllMagic(sqlOver(db), "sol", "sol-gone");
+    expect(await sol()).toBe("sol-cmr");
   });
 
   it("reads a deck's zones as places: what it does hold", async () => {

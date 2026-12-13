@@ -405,10 +405,6 @@ checklist*). Local only, no requests.
       a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
 - ⬜ **Managing printings and binding** (`buckets.md` → *Managing
       printings and binding*):
-      - All Magic's suggested printing per card, stored, as the last
-        display layer; the carousel sets it on an All Magic tile. Replaces
-        `activePrintings` in App state, which only All Magic's own tiles
-        read and a restart loses.
       - On an asset's tile, the carousel previews; **Set** / **Reset**. On
         All Magic's at Printings, it does not rotate.
       - The carousel's printings: all, the search's matches marked;

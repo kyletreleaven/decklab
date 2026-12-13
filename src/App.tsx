@@ -43,12 +43,14 @@ import {
   setDeckList,
   setPoolQuery,
   subtreeSize,
+  allMagicSuggestions,
+  suggestInAllMagic,
   type AssetNode,
   type Creatable,
   type Bucket,
 } from "./lib/assets";
 import type { AssetType } from "./lib/ontology";
-import { cardStore, execute, processKind, select } from "./lib/db";
+import { cardStore, execute, processKind, rowToCard, select, type CardRow } from "./lib/db";
 import * as collectionsApi from "./lib/collections";
 import { UNIVERSE_ID, UNIVERSE_NAME } from "./lib/collections";
 import type { CardFilter } from "./lib/filters";
@@ -214,6 +216,12 @@ export default function App() {
    *
    * Empty by default: with no choice made, each surface falls back to the
    * printing its own stream produced.
+   *
+   * In the lab it is All Magic's suggested printings, stored
+   * (`all_magic_shown`): loaded at start, and written when the carousel
+   * moves on an All Magic tile (docs/inventory/buckets.md → *Managing
+   * printings and binding*). The same suggestions are the last display
+   * layer of every asset's view.
    */
   const [activePrintings, setActivePrintings] = useState<Record<string, Card>>({});
 
@@ -257,6 +265,32 @@ export default function App() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }, [reloadAssets]);
+
+  // All Magic's suggestions, as the cards they suggest: once, at start.
+  useEffect(() => {
+    if (!lab) return;
+    let live = true;
+    void (async () => {
+      const ids = [...(await allMagicSuggestions(labSql)).values()];
+      const store = await cardStore();
+      const found: Record<string, Card> = {};
+      for (let i = 0; i < ids.length; i += 400) {
+        const chunk = ids.slice(i, i + 400);
+        const rows = await store.select<CardRow>(
+          `SELECT * FROM cards WHERE id IN (${chunk.map((_, j) => `$${j + 1}`).join(", ")})`,
+          chunk,
+        );
+        for (const r of rows) {
+          const c = rowToCard(r);
+          found[c.oracleId] = c;
+        }
+      }
+      if (live) setActivePrintings((prev) => ({ ...found, ...prev }));
+    })().catch((err) => live && setError(err instanceof Error ? err.message : String(err)));
+    return () => {
+      live = false;
+    };
+  }, [lab, labSql]);
 
   /** An edit to the tree, then the tree again; a refusal shown as it stands. */
   async function editTree<T>(edit: () => Promise<T>): Promise<T | null> {
@@ -1429,9 +1463,17 @@ export default function App() {
         activeCollection={activeCollection}
         collectionQuantities={collectionQuantities}
         onAdjustTarget={adjustTarget}
-        onChoosePrinting={(printing) =>
-          setActivePrintings((prev) => ({ ...prev, [printing.oracleId]: printing }))
-        }
+        onChoosePrinting={(printing) => {
+          setActivePrintings((prev) => ({ ...prev, [printing.oracleId]: printing }));
+          // On an All Magic tile — no asset's buckets selected — the choice is
+          // All Magic's suggestion: stored, and drawn by every view's free
+          // buckets of the card. An asset's tile previews instead (not yet).
+          if (lab && !linesSource) {
+            void suggestInAllMagic(labSql, printing.oracleId, printing.id)
+              .then(() => setTargetVersion((v) => v + 1))
+              .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+          }
+        }}
         refreshKey={refreshKey}
         lab={
           !linesSource || !selectedLines ? null : selectedLines.missing && currentAsset ? (

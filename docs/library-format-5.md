@@ -392,6 +392,27 @@ A decklist whose zones are all `&` references to its children is the
 own. No *extract zone* action is needed either: an inline zone is already a
 checklist in the tree, and another decklist can refer to it as it is.
 
+## All Magic's suggestions
+
+All Magic is not an asset of the file, but it holds one thing a library
+keeps: a **suggested printing per card**, chosen in its carousel, which
+every view draws a free bucket of the card with where nothing closer says
+([`inventory/buckets.md`](inventory/buckets.md) → *Managing printings and
+binding*). They go in a table of their own, after `[attributes]`:
+
+```toml
+[all_magic]
+shown = [
+  { card = "Sol Ring", set = "c21", number = "263" },
+]
+```
+
+Each is a printing, `{ set, number, lang? }`; `card`, the name, is written
+by a dump for reading, and checked against the printing when given. One a
+card: two for one card are refused. Left out, none, and every card is
+drawn as Scryfall picks it. A suggestion whose printing the card store has
+lost is dropped by a dump, being display only.
+
 ## References
 
 An asset names another by path. Two marks, each answering one question, the

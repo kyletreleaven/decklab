@@ -159,3 +159,13 @@ CREATE TABLE IF NOT EXISTS pile_members (
   PRIMARY KEY (pile_id, oracle_id, printing_id, finish, attrs, shown_id),
   CHECK (printing_id = '' OR shown_id = '')
 );
+
+-- All Magic's suggested printing per card: how a card is drawn where nothing
+-- closer says, the last display layer before Scryfall's pick
+-- (docs/inventory/buckets.md → *Managing printings and binding*). All Magic
+-- is not a row of `assets`, so its suggestions are their own table. Display
+-- only: never a bucket.
+CREATE TABLE IF NOT EXISTS all_magic_shown (
+  oracle_id   TEXT PRIMARY KEY,
+  printing_id TEXT NOT NULL
+);

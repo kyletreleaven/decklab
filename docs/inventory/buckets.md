@@ -238,7 +238,14 @@ a known printing. This is the same question as the *active printing* in
 
 ### Managing printings and binding
 
-Design, not built. Two things about a tile, kept apart:
+**Built:** All Magic's suggestions — stored (`all_magic_shown`, and
+`[all_magic]` in the library file), set by the carousel on an All Magic
+tile, and the last display layer of every view (`allMagicLayer`,
+`src/lib/standIn.ts`). **Not yet:** the rest below — the preview with Set
+and Reset, the pin, *Matching only*, and the carousel not rotating at
+Printings.
+
+Two things about a tile, kept apart:
 
 - **Its display printing**: which printing is drawn. Display only.
 - **Its binding**: whether the bucket *is* a printing — **bound** — or the

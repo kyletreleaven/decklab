@@ -6,7 +6,7 @@ import type { Sql } from "./sql";
  *
  * A chain of layers, tried in order; each answers for the cards it can and
  * leaves the rest to the next. Printing selectors will be layers here. Until
- * they exist the chain is Scryfall's layer alone, which always answers for a
+ * they exist the chain is All Magic's suggestions, then Scryfall's layer, which always answers for a
  * card the store has. Display only: nothing here changes a bucket.
  */
 export type Layer = (oracleIds: string[]) => Promise<Map<string, string>>;
@@ -52,4 +52,40 @@ export function scryfallLayer(store: Sql): Layer {
     }
     return out;
   };
+}
+
+/**
+ * All Magic's suggestion: the printing chosen for the card in All Magic's
+ * carousel, stored in the lab (`all_magic_shown`). The last layer above
+ * Scryfall's pick, which it overrides card by card (docs/inventory/buckets.md
+ * → *Managing printings and binding*). A suggestion whose printing the store
+ * no longer has abstains.
+ */
+export function allMagicLayer(lab: Sql, store: Sql): Layer {
+  return async (oracleIds) => {
+    const out = new Map<string, string>();
+    for (let i = 0; i < oracleIds.length; i += CHUNK) {
+      const chunk = oracleIds.slice(i, i + CHUNK);
+      const rows = await lab.select<{ oracle_id: string; printing_id: string }>(
+        `SELECT oracle_id, printing_id FROM all_magic_shown WHERE oracle_id IN (${holes(chunk.length)})`,
+        chunk,
+      );
+      if (!rows.length) continue;
+      const known = new Set(
+        (
+          await store.select<{ id: string }>(
+            `SELECT id FROM cards WHERE id IN (${holes(rows.length)})`,
+            rows.map((r) => r.printing_id),
+          )
+        ).map((r) => r.id),
+      );
+      for (const r of rows) if (known.has(r.printing_id)) out.set(r.oracle_id, r.printing_id);
+    }
+    return out;
+  };
+}
+
+/** The display layers every view resolves through, until selectors exist. */
+export function displayLayers(lab: Sql, store: Sql): Layer[] {
+  return [allMagicLayer(lab, store), scryfallLayer(store)];
 }
