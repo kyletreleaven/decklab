@@ -236,6 +236,61 @@ Whatever the rule, the tile must say it is a stand-in, so it is not read as
 a known printing. This is the same question as the *active printing* in
 `TODO.md` (bug 002), seen from storage.
 
+### Managing printings and binding
+
+Design, not built. Two things about a tile, kept apart:
+
+- **Its display printing**: which printing is drawn. Display only.
+- **Its binding**: whether the bucket *is* a printing — **bound** — or the
+  card, any printing — **free**. A free line may store a **suggested
+  printing**, display only (*Rendering an `absent` printing or finish*).
+
+**The display printing, resolved in layers**, the first that answers
+winning:
+
+1. a bound line's own printing;
+2. a free line's suggested printing — a decklist's, say;
+3. selectors, when they exist;
+4. **All Magic's suggested printing** for the card.
+
+All Magic is an asset, a line a card, and its lines carry suggestions like
+any other: that is the per-card fallback every asset reaches last. Left
+unset, it is Scryfall's pick, so Scryfall's stops being a layer of its
+own. Stored as suggestions are — in the lab, in the dump — not in app
+state.
+
+**The carousel manages only the display printing.** On an All Magic tile,
+choosing a printing sets All Magic's suggestion for the card, freely. On
+an asset's tile it **previews**: the tile draws the printing chosen, and
+nothing is stored until **Set**, which stores it — a free line's
+suggestion, or a bound line's printing, which is a change to the record
+(*these copies are M10*), merging into a line of that printing if there is
+one. **Reset** navigates the carousel back to the tile's printing — what
+the layers above resolve it to — ending the preview; nothing is stored. Set
+acts on the
+whole line: binding two of four copies is splitting the line, a move of
+its own, later.
+
+**The pin carries binding.** One symbol, two subjects:
+
+- **On an asset's tile** it says the line is bound, and toggles it: bound
+  to free keeps the printing as the suggestion; free to bound binds to the
+  printing drawn.
+- **On All Magic's tile** it says whether `+` adds bound or free, and
+  toggles that for the card; `+` itself is unchanged. Free adds the card
+  with the drawn printing as its suggestion.
+
+**Defaults by asset type**: a place binds, since a copy you hold is some
+printing; a checklist or pool is free, since a wishlist means *any Bolt*.
+The pin starts at the destination's default. To keep the wall quiet, **a
+pin marks the exception**: on an asset's tile it is drawn only where a
+line differs from its type's default — a free line in a place, a bound one
+in a checklist — and on All Magic's tile only on hover, beside `+`.
+
+The card panel's `− n +` keep adding the carousel's printing, bound, to
+the target. **Not yet decided:** what `−` takes when the destination holds
+both a bound and a free line of the card.
+
 ### Drawing a pattern at printing grain
 
 **Grain in a view is only a way of drawing a set.** Toggling it changes no
@@ -276,20 +331,15 @@ and its row can lead them, but under another sort they scatter, and where
 the row goes is open. Where else to offer the toggle, or not, is open too:
 query pools and the deck builder's pool are candidates.
 
-**A third mode, Matches** — not a grain. It keeps the printing, so it is
-printing grain, but draws one printing a card, chosen by the search: a
-selection, not a projection. The toggle offers it beside Cards and
-Printings for convenience. A candidate per card, as a printing that
-matched — neither the card unbound nor every printing, but *some* printing
-that satisfies the search, which is Scryfall's own answer: the same
-`unique=cards` request as Cards, each result a printing that matched
+**Under a search, Cards draws a printing that matched.** Scryfall answers
+`unique=cards` with *some* printing satisfying the search
 (`scryfall.contract.test.ts` → *draws a unique=cards row as a printing
-that matched the search*). Behind an asset, `s:m10` at Matches finds what
-*might* be from M10, a candidate per card — a Bolt recorded as M11 left out
-— which Cards cannot, and Printings does a candidate per printing (*Drawing
-an asset against All Magic* → *Candidates*). Whether a recorded copy
-matches is answered locally, each held printing being in the store: no
-request beyond the search.
+that matched the search*): `s:m10` draws Bolt as its M10 printing. It is a
+display printing like any other (*Managing printings and binding*), and
+the candidate is still the card. A third mode, **Matches**, made that
+printing the candidate — one printing a card, chosen by the search, a
+selection rather than a grain — and was built and removed: binding is
+better chosen at add time, by the pin, than by a mode.
 
 ### Drawing an asset against All Magic
 
@@ -312,18 +362,16 @@ the same in every mode: **a copy that fits a candidate takes its place;**
 **a candidate nothing fits is drawn as All Magic's, dimmed.** Only *fits*
 changes:
 
-| Mode | A candidate is | A copy fits it when |
+| Grain | A candidate is | A copy fits it when |
 | --- | --- | --- |
 | **Cards** | a card, no printing | it is that card |
 | **Printings** | a printing | it is recorded at that printing; unrecorded, it leads the card's first |
-| **Matches** | a card, as a printing that matched | it is that card, and its printing matches the search or went unrecorded |
 
-So at Matches, a card's printing that matched is drawn only when the asset
-has no copy that fits; then it stands for its printing, and `+` adds that
-printing, as at Printings. **Built:** Matches wherever the toggle is, All
-Magic alone or behind an asset, its candidate bound to its printing and an
-asset's copies fitted by this rule. Dimming in All Magic alone is still by
-card, as at Printings: a card held in any printing is lit.
+**Show beside** (design, not built): a view control next to the grain
+toggle, at either grain. On, a candidate is **not** evicted: the asset's
+copies are drawn, then All Magic's candidate after them, dimmed — so you
+can add a different bucket of a card you already have, an M10 Bolt beside
+your unrecorded one. Off, the rule above.
 
 At the Printings grain, an asset's *any printing* line has presence on its
 card's *any printing* row, not on a printing: it takes that row's place,

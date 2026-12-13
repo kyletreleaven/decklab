@@ -94,10 +94,10 @@ describe.runIf(ENABLED)("scryfall contract", () => {
     });
 
     it("draws a unique=cards row as a printing that matched the search", async () => {
-      // Breaks: the All Magic view's Matches grain (docs/inventory/buckets.md →
-      // *Drawing a pattern at printing grain*) draws each card as its row's
-      // printing, and puts on it only copies that might match. Bolt's newest
-      // printing is not M10's, so a row drawn as the newest would show here.
+      // Breaks: under a search, All Magic at Cards draws a printing that
+      // matched (docs/inventory/buckets.md → *Drawing a pattern at printing
+      // grain*), so `s:m10` shows Bolt as M10. Bolt's newest printing is not
+      // M10's, so a row drawn as the newest would show here.
       const body = await (
         await get(`/cards/search?q=${encodeURIComponent('!"Lightning Bolt" s:m10')}&unique=cards`)
       ).json();

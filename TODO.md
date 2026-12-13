@@ -403,6 +403,19 @@ checklist*). Local only, no requests.
       (the goal a view draws, today). Sometimes needs print runs: answer
       over the known, fetch only what it cannot settle, counted first. Then
       a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
+- ⬜ **Managing printings and binding** (`buckets.md` → *Managing
+      printings and binding*):
+      - All Magic's suggested printing per card, stored, as the last
+        display layer; the carousel sets it on an All Magic tile. Replaces
+        `activePrintings` in App state, which only All Magic's own tiles
+        read and a restart loses.
+      - On an asset's tile, the carousel previews; **Set** / **Reset**.
+      - The **pin**: binding on an asset's tile, what `+` adds on All
+        Magic's; defaults by asset type; drawn only as the exception.
+      - Open: what `−` takes when both a bound and a free line exist.
+- ⬜ **Show beside** (`buckets.md` → *Candidates*): a view control that
+      keeps All Magic's candidate beside the asset's copies, so a
+      different bucket of a held card can be added.
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
       `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
       (`buckets.md` → *The gotcha*).

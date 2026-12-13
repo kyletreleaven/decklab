@@ -244,29 +244,6 @@ async function tiles(store: Sql, lines: LineRow[], layers: Layer[], by: TileGrai
 }
 
 /**
- * Of these printings, those a search matches, answered from the card store:
- * every printing an asset holds is there, so no request. For the Matches
- * grain, a recorded copy might match only if its printing does
- * (docs/inventory/buckets.md → *Drawing a pattern at printing grain*).
- */
-export async function printingsMatching(store: Sql, ids: string[], query: string): Promise<Set<string>> {
-  const unique = [...new Set(ids)];
-  if (!query.trim()) return new Set(unique);
-  const out = new Set<string>();
-  for (let i = 0; i < unique.length; i += 400) {
-    const chunk = unique.slice(i, i + 400);
-    const compiled = compileQuery(query, { alias: "c", paramOffset: chunk.length });
-    if (compiled.error) throw new QueryError(compiled.error.message, compiled.error.at);
-    const rows = await store.select<{ id: string }>(
-      `SELECT c.id FROM cards c WHERE c.id IN (${chunk.map((_, j) => `$${j + 1}`).join(", ")})${compiled.sql ? ` AND (${compiled.sql})` : ""}`,
-      [...chunk, ...compiled.params],
-    );
-    for (const r of rows) out.add(r.id);
-  }
-  return out;
-}
-
-/**
  * The lines a search matches, answered from the card store: every card an
  * asset holds is there, so no request. A line naming a printing is tested on
  * it; one naming none on a printing of the card with its printing-level
