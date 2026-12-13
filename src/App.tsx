@@ -35,6 +35,8 @@ import {
   newDeckFrom,
   moveCopy,
   moveLines,
+  bucketsOf,
+  reprinted,
   stepTarget,
   targetCounts,
   TARGETABLE,
@@ -43,6 +45,7 @@ import {
   setDeckList,
   setPoolQuery,
   subtreeSize,
+  bindsByDefault,
   allMagicSuggestions,
   suggestInAllMagic,
   type AssetNode,
@@ -192,6 +195,35 @@ export default function App() {
   const [view, setView] = useState<View>(UNIVERSE_VIEW);
   const [touched, setTouched] = useState<Touched[]>([]);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
+  /**
+   * The selected tile is one printing of All Magic, at Printings: the
+   * carousel does not rotate on it (docs/inventory/buckets.md → *Managing
+   * printings and binding*).
+   */
+  const [selectedFixed, setSelectedFixed] = useState(false);
+  const selectCard = useCallback((card: Card, how?: { fixed?: boolean }) => {
+    setSelectedCard(card);
+    setSelectedFixed(!!how?.fixed);
+  }, []);
+  /**
+   * A pool panel's tile chosen — All Magic's: no asset's counts are selected,
+   * so the carousel acts on All Magic's tile even beside an asset's copy
+   * of the card (bug 012).
+   */
+  const selectFromPool = useCallback(
+    (card: Card, how?: { fixed?: boolean }) => {
+      setSelectedLines(null);
+      selectCard(card, how);
+    },
+    [selectCard],
+  );
+  /** The carousel's printing while it previews an asset's tile; nothing stored until Set. */
+  const [preview, setPreview] = useState<Card | null>(null);
+  /** Bumped by Reset: the carousel goes back to the tile's printing. */
+  const [carouselReset, setCarouselReset] = useState(0);
+  /** The search of the view in front, for the carousel to mark what matches. */
+  const [viewSearch, setViewSearch] = useState("");
+  useEffect(() => setPreview(null), [selectedCard?.id]);
   const [hoveredCard, setHoveredCard] = useState<Card | null>(null);
   const hoverClear = useRef<number | null>(null);
   const [entries, setEntries] = useState<DeckEntry[]>([]);
@@ -484,9 +516,13 @@ export default function App() {
    */
   /** Asset views drawing All Magic behind the asset, by asset id. */
   const [behindShown, setBehindShown] = useState<Set<string>>(new Set());
-  const [selectedLines, setSelectedLines] = useState<{ sourceId: string; oracleId: string; missing: boolean } | null>(
-    null,
-  );
+  const [selectedLines, setSelectedLines] = useState<{
+    sourceId: string;
+    oracleId: string;
+    missing: boolean;
+    /** The tile's one count, where it is one: what the carousel's Set changes. */
+    bucket?: Bucket;
+  } | null>(null);
   const linesSource =
     view.kind === "asset" && selectedLines && selectedCard?.oracleId === selectedLines.oracleId
       ? (assetById.get(selectedLines.sourceId) ?? null)
@@ -499,6 +535,33 @@ export default function App() {
       await reloadAssets();
       setTargetVersion((v) => v + 1);
     }
+  };
+  /**
+   * Set: the carousel's preview stored on the selected tile's count — a free
+   * count's suggestion, a bound count's printing — the whole count moved
+   * (docs/inventory/buckets.md → *Managing printings and binding*). The count
+   * is looked up afresh, so a pin toggled since the click does not leave it
+   * stale.
+   */
+  const setPreviewed = async () => {
+    if (!preview || !selectedLines?.bucket || !linesSource) return;
+    try {
+      const found = await bucketsOf(labSql, linesSource, selectedLines.oracleId);
+      const key = bucketKey(selectedLines.bucket);
+      const one = found.find((f) => bucketKey(f.bucket) === key) ?? (found.length === 1 ? found[0] : undefined);
+      if (!one) throw new Error("That count has changed: choose the tile again.");
+      const to = reprinted(one.bucket, preview.id);
+      await moveBucket(one.place?.id ?? linesSource.id, one.bucket, to, one.qty);
+      selectCard(preview);
+      setSelectedLines({ ...selectedLines, bucket: to });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  /** Reset: the carousel back to the tile's own printing, nothing stored. */
+  const resetPreview = () => {
+    setPreview(null);
+    setCarouselReset((k) => k + 1);
   };
   /**
    * What a deck's missing slot can be filled from: sum collections and
@@ -532,6 +595,7 @@ export default function App() {
         add: (_: Card, bucket: Bucket) => labTargeting.step(bucket, 1),
         remove: (_: Card, bucket: Bucket) => labTargeting.step(bucket, -1),
         active: true,
+        bindsByDefault: bindsByDefault(labTargeting.type),
       }
     : null;
 
@@ -1086,7 +1150,7 @@ export default function App() {
             key={currentDeck.id}
             stateKey={`deck-pool:${currentDeck.id}`}
             selectedId={selectedCard?.id ?? null}
-            onSelect={setSelectedCard}
+            onSelect={selectFromPool}
             onHoverCard={hoverCard}
             destination={{
               name: currentDeck.name,
@@ -1177,10 +1241,11 @@ export default function App() {
 
         {viewingUniverse && (
           <PoolPanel
+            onSearched={setViewSearch}
             key={UNIVERSE_ID}
             stateKey="universe"
             selectedId={selectedCard?.id ?? null}
-            onSelect={setSelectedCard}
+            onSelect={selectFromPool}
             onHoverCard={hoverCard}
             // No subject: nothing to rename, delete or import into. And the
             // destination is the target, exactly as in search — the universe is
@@ -1227,11 +1292,12 @@ export default function App() {
         {/* A search of All Magic, its bases' searches within: the pool panel, running it. */}
         {currentAsset && filtered && filtered.root === null && (
           <PoolPanel
+            onSearched={setViewSearch}
             key={`asset:${currentAsset.id}`}
             stateKey={`asset:${currentAsset.id}`}
             initialFilter={{ query: currentAsset.query ?? "", ...currentAsset.filters }}
             selectedId={selectedCard?.id ?? null}
-            onSelect={setSelectedCard}
+            onSelect={selectFromPool}
             onHoverCard={hoverCard}
             destination={labDestination}
             source={{ kind: "universe" }}
@@ -1274,10 +1340,17 @@ export default function App() {
             onExport={setExportState}
             target={labTargeting ?? undefined}
             refreshKey={targetVersion}
-            onSelectLines={(source, oracleId, missing) => setSelectedLines({ sourceId: source.id, oracleId, missing })}
-            selectedId={selectedCard?.id ?? null}
-            onSelect={setSelectedCard}
+            onSelectLines={(source, oracleId, missing, bucket) =>
+              setSelectedLines({ sourceId: source.id, oracleId, missing, bucket })
+            }
+            // Outlined only while one of its counts is selected: All Magic's tile beside
+            // it may show the same printing (bug 012).
+            selectedId={linesSource ? (selectedCard?.id ?? null) : null}
+            selectedSource={selectedLines?.sourceId ?? null}
+            onSelect={selectCard}
             onHoverCard={hoverCard}
+            onRebucket={moveBucket}
+            onSearched={setViewSearch}
             behindShown={behindShown.has(currentAsset.id)}
             onBehind={(on) =>
               setBehindShown((s) => {
@@ -1291,10 +1364,11 @@ export default function App() {
             // search the asset view had, under the same panel key.
             renderBehind={(behind) => (
               <PoolPanel
+                onSearched={setViewSearch}
                 key={`behind:${currentAsset.id}`}
                 stateKey={`asset:${currentAsset.id}`}
-                selectedId={selectedCard?.id ?? null}
-                onSelect={setSelectedCard}
+                selectedId={linesSource ? null : (selectedCard?.id ?? null)}
+                onSelect={selectFromPool}
                 onHoverCard={hoverCard}
                 // The two sets an asset's own tiles have (docs/inventory/asset-tree.md
                 // → *Sources and targets*): the asset's own, where it edits
@@ -1334,7 +1408,7 @@ export default function App() {
             key={`pool-${currentCollection.id}`}
             stateKey={`collection-pool:${currentCollection.id}`}
             selectedId={selectedCard?.id ?? null}
-            onSelect={setSelectedCard}
+            onSelect={selectFromPool}
             onHoverCard={hoverCard}
             // Fills what it is attached to, like the deck pool.
             destination={{
@@ -1361,7 +1435,7 @@ export default function App() {
             key={currentCollection.id}
             stateKey={`collection:${currentCollection.id}`}
             selectedId={selectedCard?.id ?? null}
-            onSelect={setSelectedCard}
+            onSelect={selectFromPool}
             onHoverCard={hoverCard}
             // The collection on screen, like the deck pool: an attached pool
             // fills what it is attached to. Unused while every row here is
@@ -1463,12 +1537,33 @@ export default function App() {
         activeCollection={activeCollection}
         collectionQuantities={collectionQuantities}
         onAdjustTarget={adjustTarget}
+        fixed={selectedFixed}
+        previewing={
+          preview && linesSource
+            ? {
+                set: setPreviewed,
+                reset: resetPreview,
+                // A tile of several counts: which to set is the card panel's list to say.
+                canSet: !!selectedLines?.bucket,
+                bound: !!selectedLines?.bucket?.printingId,
+              }
+            : null
+        }
+        resetKey={carouselReset}
+        search={viewSearch}
         onChoosePrinting={(printing) => {
+          // On an asset's tile the carousel previews: drawn there, nothing
+          // stored until Set (docs/inventory/buckets.md → *Managing printings
+          // and binding*).
+          if (lab && linesSource) {
+            setPreview(printing.id === selectedCard?.id ? null : printing);
+            return;
+          }
           setActivePrintings((prev) => ({ ...prev, [printing.oracleId]: printing }));
           // On an All Magic tile — no asset's buckets selected — the choice is
           // All Magic's suggestion: stored, and drawn by every view's free
-          // buckets of the card. An asset's tile previews instead (not yet).
-          if (lab && !linesSource) {
+          // buckets of the card.
+          if (lab) {
             void suggestInAllMagic(labSql, printing.oracleId, printing.id)
               .then(() => setTargetVersion((v) => v + 1))
               .catch((err) => setError(err instanceof Error ? err.message : String(err)));

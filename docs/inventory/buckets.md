@@ -238,12 +238,22 @@ a known printing. This is the same question as the *active printing* in
 
 ### Managing printings and binding
 
-**Built:** All Magic's suggestions — stored (`all_magic_shown`, and
-`[all_magic]` in the library file), set by the carousel on an All Magic
-tile, and the last display layer of every view (`allMagicLayer`,
-`src/lib/standIn.ts`). **Not yet:** the rest below — the preview with Set
-and Reset, the pin, *Matching only*, and the carousel not rotating at
-Printings.
+**Built**, all of it below:
+
+- All Magic's suggestions: stored (`all_magic_shown`, and `[all_magic]` in
+  the library file), set by the carousel on an All Magic tile, the last
+  display layer of every view (`allMagicLayer`, `src/lib/standIn.ts`).
+- On an asset's tile: the preview, in the carousel alone, and the pin; **Set** and **Reset** sit
+  over the carousel's art while it previews.
+- On All Magic's tile: the pin, inside the hover controls at Cards; the
+  carousel not rotating at Printings.
+- *Matching*, and the marks.
+
+Where the build differs from the first design: a free add carries **no**
+suggestion (below), and *Matching* is a choice in the carousel's existing
+*which printings* row rather than a checkbox of its own. The pin on All
+Magic's tiles is view state, kept while the panel is, not stored. A tile
+of several counts has no Set and no pin: change one from the card panel.
 
 Two things about a tile, kept apart:
 
@@ -274,8 +284,8 @@ card, freely. On an All Magic tile at Printings it does not rotate: the
 tile *is* that printing, and there is nothing to choose.
 
 **Which printings it rotates through**: all of the card's, those the
-view's search matches marked. A checkbox by the carousel, **Matching
-only**, narrows it to the marked. Both are decided **locally**
+view's search matches marked (●). **Matching**, beside *All printings* in
+the carousel's row of choices, narrows it to the marked. Both are decided **locally**
 ([`principles.md`](../principles.md) → *Decide locally first*): the
 carousel's printings are in the store once fetched, and the search is
 asked of each by the local compiler. Where it refuses a term, one request
@@ -284,7 +294,7 @@ through `scheduledFetch` — and the marks wait for it. All, by default,
 because at Cards the choice sets the card's
 suggestion everywhere, not for this search alone.
 
-On an asset's tile the carousel **previews**: the tile draws the printing chosen, and
+On an asset's tile the carousel **previews**: it shows the printing chosen, the tile keeping its own, and
 nothing is stored until **Set**, which stores it — a free line's
 suggestion, or a bound line's printing, which is a change to the record
 (*these copies are M10*), merging into a line of that printing if there is
@@ -301,7 +311,9 @@ its own, later.
   printing drawn.
 - **On All Magic's tile** it says whether `+` adds bound or free, and
   toggles that for the card; `+` itself is unchanged. Free adds the card
-  with the drawn printing as its suggestion.
+  with no suggestion: the printing drawn is All Magic's suggestion, the
+  layer the new count would fall back to anyway, so storing it would only
+  split the card's counts by a suggestion nobody chose for the asset.
 
 **Defaults by asset type**: a place binds, since a copy you hold is some
 printing; a checklist or pool is free, since a wishlist means *any Bolt*.
@@ -390,7 +402,7 @@ changes:
 | **Cards** | a card, no printing | it is that card |
 | **Printings** | a printing | it is recorded at that printing; unrecorded, it leads the card's first |
 
-**Show beside** (design, not built): a view control next to the grain
+**Show beside** (built: *Show beside*, with an asset in front): a view control next to the grain
 toggle, at either grain. On, a candidate is **not** evicted: the asset's
 copies are drawn, then All Magic's candidate after them, dimmed — so you
 can add a different bucket of a card you already have, an M10 Bolt beside

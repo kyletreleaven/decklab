@@ -5,6 +5,8 @@ import { collectionCountsByPrinting } from "../lib/collections";
 import { printingLabel, scryfallPages, variantTraits } from "../lib/printings";
 import { isSuperseded } from "../lib/scheduler";
 import * as scryfall from "../lib/scryfall";
+import { cardStore } from "../lib/db";
+import { compileQuery } from "../lib/query";
 import type { Card } from "../lib/types";
 import { hasBack } from "../lib/images";
 import { CardImage } from "./CardImage";
@@ -54,7 +56,26 @@ export function CardDetail({
   onChoosePrinting,
   refreshKey,
   lab,
+  fixed = false,
+  previewing = null,
+  resetKey = 0,
+  search = "",
 }: {
+  /**
+   * The tile is one printing, not a card: All Magic's at Printings. The
+   * carousel shows it and does not rotate (docs/inventory/buckets.md →
+   * *Managing printings and binding*).
+   */
+  fixed?: boolean;
+  /**
+   * The carousel previewing an asset's tile: *Set* stores the printing shown
+   * on its count, *Reset* goes back. Drawn over the art while it lasts.
+   */
+  previewing?: { set: () => void; reset: () => void; canSet: boolean; bound: boolean } | null;
+  /** Bumped by Reset: back to the card's own printing. */
+  resetKey?: number;
+  /** The view's search: printings it matches are marked, and can be the only ones. */
+  search?: string;
   card: Card | null;
   /**
    * Move this card into the target deck's commander zone. Absent when the
@@ -126,7 +147,7 @@ export function CardDetail({
    * focus moves between cards.
    */
   const [printingFilter, setPrintingFilter] = useState<
-    "all" | "deck" | "collection"
+    "all" | "deck" | "collection" | "matching"
   >("all");
   const [printingsError, setPrintingsError] = useState<string | null>(null);
 
@@ -202,6 +223,46 @@ export function CardDetail({
     setPrintingId(card?.id ?? null);
   }, [card?.id]);
 
+  // Reset: back to the tile's own printing, the preview over.
+  useEffect(() => {
+    if (resetKey) setPrintingId(card?.id ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]);
+
+  /**
+   * The printings the view's search matches, of those the carousel has —
+   * decided locally (docs/principles.md → *Decide locally first*), and asked
+   * of Scryfall once, per card and search, only where the local compiler
+   * refuses a term. Null: no search, or not known yet.
+   */
+  const [matching, setMatching] = useState<Set<string> | null>(null);
+  const printingIdsKey = printings.map((p) => p.id).join(",");
+  useEffect(() => {
+    const q = search.trim();
+    if (!q || !oracleId || !printings.length) return setMatching(null);
+    let live = true;
+    const ids = printings.map((p) => p.id);
+    void (async () => {
+      const compiled = compileQuery(q, { alias: "c", paramOffset: ids.length });
+      if (!compiled.error) {
+        const store = await cardStore();
+        const rows = await store.select<{ id: string }>(
+          `SELECT c.id FROM cards c WHERE c.id IN (${ids.map((_, i) => `\$${i + 1}`).join(", ")})${compiled.sql ? ` AND (${compiled.sql})` : ""}`,
+          [...ids, ...compiled.params],
+        );
+        return new Set(rows.map((r) => r.id));
+      }
+      const page = await scryfall.search(`oracleid:${oracleId} (${q})`, 1, undefined, "prints", "carousel-matching");
+      return new Set(page.cards.map((c) => c.id));
+    })()
+      .then((s) => live && setMatching(s))
+      .catch(() => live && setMatching(null));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, oracleId, printingIdsKey]);
+
   useEffect(() => {
     setFace("front");
   }, [printingId]);
@@ -246,12 +307,17 @@ export function CardDetail({
     () =>
       printingFilter === "all"
         ? printings
-        : printings.filter((p) => filterQty[p.id]),
-    [printings, printingFilter, filterQty],
+        : printingFilter === "matching"
+          ? printings.filter((p) => matching?.has(p.id))
+          : printings.filter((p) => filterQty[p.id]),
+    [printings, printingFilter, filterQty, matching],
   );
 
   // Falling back covers both the slot disappearing and its last copy being
   // removed — either way the filter would otherwise show an empty carousel.
+  useEffect(() => {
+    if (printingFilter === "matching" && !matching?.size) setPrintingFilter("all");
+  }, [printingFilter, matching]);
   useEffect(() => {
     if (printingFilter === "deck" && deckTotal === 0) setPrintingFilter("all");
     if (printingFilter === "collection" && collectionTotal === 0) {
@@ -300,7 +366,7 @@ export function CardDetail({
     slots.find((s) => s.kind === target?.kind && s.id === target?.id)?.count ?? 0;
 
   function step(delta: number) {
-    if (visible.length < 2) return;
+    if (fixed || visible.length < 2) return;
     // Wrap, so paging through a long print run never dead-ends.
     const from = index === -1 ? 0 : index;
     const next = (from + delta + visible.length) % visible.length;
@@ -391,6 +457,30 @@ export function CardDetail({
           {/* Controls overlay the art rather than sitting above it, matching the
               wall tiles. Hover-only, and bottom-centre so they clear the
               carousel arrows at the left and right edges. */}
+          {previewing && (
+            <div className="art-preview">
+              <span
+                className={previewing.canSet ? undefined : "hint-wrap"}
+                title={previewing.canSet ? undefined : "This tile is several counts: change one from the list below"}
+              >
+                <button
+                  disabled={!previewing.canSet}
+                  title={
+                    previewing.bound
+                      ? `Record these copies as ${printingLabel(shown)}`
+                      : `Suggest ${printingLabel(shown)} for these copies`
+                  }
+                  onClick={previewing.set}
+                >
+                  Set
+                </button>
+              </span>
+              <button title="Back to the tile's printing" onClick={previewing.reset}>
+                Reset
+              </button>
+            </div>
+          )}
+
           <div className="art-controls">
             <span className="printing-qty">
               <button
@@ -421,7 +511,7 @@ export function CardDetail({
             )}
           </div>
 
-          {visible.length > 1 && (
+          {!fixed && visible.length > 1 && (
             <>
               <button
                 className="carousel-arrow left"
@@ -454,6 +544,20 @@ export function CardDetail({
             />
             All printings
           </label>
+          {search.trim() && (
+            <label
+              className={matching?.size ? undefined : "disabled"}
+              title={`Only the printings the search matches: ${search.trim()}`}
+            >
+              <input
+                type="radio"
+                checked={printingFilter === "matching"}
+                disabled={!matching?.size}
+                onChange={() => setPrintingFilter("matching")}
+              />
+              Matching{matching ? ` (${matching.size})` : ""}
+            </label>
+          )}
           {activeDeck && (
             <label className={deckTotal === 0 ? "disabled" : undefined}>
               <input
@@ -483,6 +587,11 @@ export function CardDetail({
             <External href={scryfallPages(shown).printing} title="This printing on Scryfall">
               {printingLabel(shown)}
             </External>
+            {matching?.has(shown.id) && (
+              <span className="menu-match" title="Matches the search">
+                {" "}●
+              </span>
+            )}
           </span>
 
           {visible.length > 1 && (
@@ -503,7 +612,7 @@ export function CardDetail({
               tried first and works, but cannot report hover, which a
               hover-to-preview list would need. */}
           <DropdownMenu.Root onOpenChange={(open) => !open && setPreviewId(null)}>
-            <DropdownMenu.Trigger asChild disabled={visible.length < 2}>
+            <DropdownMenu.Trigger asChild disabled={fixed || visible.length < 2}>
               <button className="printing-menu" title="Choose a printing">
                 ▾
               </button>
@@ -533,6 +642,12 @@ export function CardDetail({
                         ✓
                       </DropdownMenu.ItemIndicator>
                       {printingLabel(printing)}
+                      {/* The search matches it: marked whichever printings are shown. */}
+                      {matching?.has(printing.id) && (
+                        <span className="menu-match" title="Matches the search">
+                          ●
+                        </span>
+                      )}
                       {filterQty[printing.id] ? (
                         <span className="menu-qty">{filterQty[printing.id]}×</span>
                       ) : null}

@@ -403,19 +403,12 @@ checklist*). Local only, no requests.
       (the goal a view draws, today). Sometimes needs print runs: answer
       over the known, fetch only what it cannot settle, counted first. Then
       a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
-- ⬜ **Managing printings and binding** (`buckets.md` → *Managing
+- ⬜ **The rest of managing printings** (`buckets.md` → *Managing
       printings and binding*):
-      - On an asset's tile, the carousel previews; **Set** / **Reset**. On
-        All Magic's at Printings, it does not rotate.
-      - The carousel's printings: all, the search's matches marked;
-        **Matching only** narrows them. Local first; one request per card
-        selected where the compiler refuses the search.
-      - The **pin**: binding on an asset's tile, what `+` adds on All
-        Magic's; defaults by asset type; drawn only as the exception.
-      - Open: what `−` takes when both a bound and a free line exist.
-- ⬜ **Show beside** (`buckets.md` → *Candidates*): a view control that
-      keeps All Magic's candidate beside the asset's copies, so a
-      different bucket of a held card can be added.
+      - What `−` takes when the destination holds both a bound and a free
+        count of the card.
+      - Splitting a count: bind or Set two of four copies.
+      - Set and the pin on a tile of several counts, from the card panel.
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
       `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
       (`buckets.md` → *The gotcha*).

@@ -226,6 +226,8 @@ export async function search(
   page = 1,
   sort: { order: string; dir: "asc" | "desc" } = { order: "name", dir: "asc" },
   grain: "cards" | "prints" = "cards",
+  /** The scheduler key: a request with the same one supersedes this. */
+  key = "search",
 ): Promise<SearchPage> {
   const params = new URLSearchParams({
     q: query,
@@ -239,9 +241,7 @@ export async function search(
 
   let list: ScryfallList;
   try {
-    list = await request<ScryfallList>(`/cards/search?${params}`, {
-      key: "search",
-    });
+    list = await request<ScryfallList>(`/cards/search?${params}`, { key });
   } catch (error) {
     // Scryfall 404s an empty result set rather than returning zero rows.
     if (error instanceof ScryfallError && error.status === 404) {

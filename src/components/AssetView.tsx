@@ -19,6 +19,8 @@ import {
   type PrintingChange,
   type AssetNode,
   type Bucket,
+  bindsByDefault,
+  rebound,
   type BuiltZone,
   type ZoneContents,
   type DeckList,
@@ -434,7 +436,16 @@ export function AssetView({
   search,
   checklists = [],
   onSetChecks,
+  selectedSource = null,
+  onRebucket,
+  onSearched,
 }: {
+  /** Whose counts the selection is: a tile is outlined only in that source's section. */
+  selectedSource?: string | null;
+  /** n of one bucket to another, in an asset: the pin. Absent, no pin. */
+  onRebucket?: (assetId: string, from: Bucket, to: Bucket, n: number) => Promise<void>;
+  /** The search as it changes, for the carousel to mark what matches. */
+  onSearched?: (query: string) => void;
   /** Every checklist in the tree, for a collection's *Checks*. */
   checklists?: AssetNode[];
   /** Points a collection at its goal, or none. Absent, *Checks* is read-only. */
@@ -468,7 +479,13 @@ export function AssetView({
    * A tile chosen: which asset's lines it is, for the detail's buckets —
    * or, `missing` from a deck's zone, the zone to fill.
    */
-  onSelectLines?: (source: { id: string; type: AssetType }, oracleId: string, missing: boolean) => void;
+  onSelectLines?: (
+    source: { id: string; type: AssetType },
+    oracleId: string,
+    missing: boolean,
+    /** The tile's one count, where it is one: what the carousel's Set changes. */
+    bucket?: Bucket,
+  ) => void;
   /** All Magic drawn behind the asset, dimmed: a place, checklist or pool. */
   behindShown?: boolean;
   onBehind?: (on: boolean) => void;
@@ -642,6 +659,10 @@ export function AssetView({
   const [behindQuery, setBehindQuery] = useState<string | null>(null);
   const behindOn = behindable(node.type) && behindShown && !!renderBehind;
   const goalQuery = behindOn ? (behindQuery ?? query) : query;
+  // The view's search, for the carousel's marks: All Magic behind reports its own.
+  useEffect(() => {
+    if (!behindOn) onSearched?.(query ?? "");
+  }, [behindOn, query, onSearched]);
   const heldTiles = behindOn ? front?.cards : sections?.length === 1 ? sections[0].tiles : undefined;
   useEffect(() => {
     if (!goalId || !heldTiles) return setChecked(null);
@@ -787,12 +808,39 @@ export function AssetView({
     }
   };
 
-  const drawTile = (t: Tile, s: Section) => (
+  /**
+   * Where a tile's one count can be changed: its asset, or in a sum the
+   * place holding it. Null for a tile of several counts, one the asset
+   * lacks, or with nothing to change it through — no Set, no pin.
+   */
+  const home = (t: Tile, s: Section) => {
+    const b = bucketOf(t);
+    if (!b || !s.source || t.state === "missing" || !onRebucket) return null;
+    const place = t.buckets[0].place;
+    return { b, id: place?.id ?? s.source.id, type: place ? ("place" as const) : s.source.type };
+  };
+  /** Moves a tile's count whole, a refusal said as the view's error. */
+  const rebucket = async (h: NonNullable<ReturnType<typeof home>>, to: Bucket, n: number) => {
+    try {
+      await onRebucket!(h.id, h.b, to, n);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  };
+
+  const drawTile = (t: Tile, s: Section) => {
+    const h = home(t, s);
+    // The tile keeps its printing while the carousel previews: only Set changes it.
+    const picked = selectedId === t.card.id && (!selectedSource || s.source?.id === selectedSource);
+    const bound = !!h?.b.printingId;
+    return (
     <div
       key={`${t.oracleId}:${t.buckets.length === 1 ? bucketKey(bucketOf(t)!) : ""}:${t.state ?? ""}`}
       className={[
         "card-tile",
-        selectedId === t.card.id && "selected",
+        picked && "selected",
         t.standIn && "stand-in",
         t.state === "missing" && "dim",
         t.state === "missing" && "lacking",
@@ -801,7 +849,7 @@ export function AssetView({
         .join(" ")}
       onClick={() => {
         onSelect(t.card);
-        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing");
+        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", h?.b);
       }}
       onMouseEnter={() => onHoverCard?.(t.card)}
       onMouseLeave={() => onHoverCard?.(null)}
@@ -813,12 +861,26 @@ export function AssetView({
         ...(t.state === "missing"
           ? []
           : t.buckets.map((b) => describe(b, s.members))),
-        t.standIn && "Shown as Scryfall's pick: no printing recorded",
+        t.standIn && "No printing recorded: shown as suggested",
       ]
         .filter(Boolean)
         .join("\n")}
     >
       <CardImage card={t.card} size="small" />
+      {h && (
+        <button
+          className={["tile-pin", bound ? "bound" : "free", bound !== bindsByDefault(h.type) && "exception"]
+            .filter(Boolean)
+            .join(" ")}
+          title={bound ? "Bound to its printing: click to free it" : "Free, any printing: click to bind it to the one shown"}
+          onClick={(e) => {
+            e.stopPropagation();
+            void rebucket(h, rebound(h.b, t.card.id), t.count);
+          }}
+        >
+          📌
+        </button>
+      )}
       {!s.members && (
         <span className={`qty-badge ${goalBadge(t) ? "goal-unmet" : ""}`}>
           {/* The goal drawn: a card it lists and is not met says how far off. */}
@@ -841,7 +903,8 @@ export function AssetView({
       )}
       {t.standIn && <span className="stand-in-badge">stand-in</span>}
     </div>
-  );
+    );
+  };
 
   // A place, checklist or pool: one wall of its own lines, which a search
   // narrows locally and All Magic can be drawn behind.

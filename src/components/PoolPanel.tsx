@@ -105,6 +105,11 @@ export interface PoolDestination {
   remove: (card: Card, bucket: Bucket) => void;
   /** The lab's active asset: its buttons drawn as active's, named. */
   active?: boolean;
+  /**
+   * Whether `+` adds a printing by default, the pin's starting state: a
+   * place binds, a checklist or pool does not (`bindsByDefault`).
+   */
+  bindsByDefault?: boolean;
 }
 
 /**
@@ -165,9 +170,17 @@ export function PoolPanel({
   compact = false,
   grainToggle = false,
   behind,
+  onSearched,
 }: {
   selectedId: string | null;
-  onSelect: (card: Card) => void;
+  /**
+   * A tile chosen. `fixed`: it is one printing of All Magic, at Printings —
+   * the carousel does not rotate on it (docs/inventory/buckets.md →
+   * *Managing printings and binding*).
+   */
+  onSelect: (card: Card, how?: { fixed?: boolean }) => void;
+  /** The search as it changes, the whole of it: for the carousel's marks. */
+  onSearched?: (query: string) => void;
   /** Previews a card in the detail panel without changing the selection. */
   onHoverCard?: (card: Card | null) => void;
   /** Where this pool's cards go, and how many are already there. */
@@ -325,6 +338,9 @@ export function PoolPanel({
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const [layout, setLayout] = useRetained<"wall" | "list">(stateKey, "layout", "wall");
   const [chosenGrain, setGrain] = useRetained<Grain>(stateKey, "grain", "cards");
+  // Show beside: All Magic's candidate drawn after the asset's copies, not
+  // evicted by them (docs/inventory/buckets.md → *Candidates*).
+  const [beside, setBeside] = useRetained<boolean>(stateKey, "beside", false);
   /** What this pane is showing, by name. */
   const sourceName = source.kind === "collection" ? source.name : UNIVERSE_NAME;
 
@@ -401,9 +417,11 @@ export function PoolPanel({
   // Told to the asset in front, which narrows its goal alike.
   const onSearch = behind?.onSearch;
   useEffect(() => {
-    onSearch?.(toScryfallQuery(searched).trim());
+    const q = toScryfallQuery(searched).trim();
+    onSearch?.(q);
+    onSearched?.(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveKey, onSearch]);
+  }, [effectiveKey, onSearch, onSearched]);
   /**
    * Oracle ids in the lit set — everything else recedes.
    *
@@ -707,11 +725,26 @@ export function PoolPanel({
    * and whether the card is already in it. Everything here is binding handlers.
    */
   /**
-   * The bucket a tile stands for: at Cards grain the card, any printing; at
-   * Printings grain that printing. The source's to say, not the destination's.
+   * The pin on an All Magic tile at Cards: whether `+` adds the printing
+   * drawn, bound, or the card, free (docs/inventory/buckets.md → *Managing
+   * printings and binding*). Starts at the destination's default, a card's
+   * click overriding it; view state, kept while the panel is.
+   */
+  const [pins, setPins] = useState<Record<string, boolean>>({});
+  const pinDefault = !!(destination ?? active)?.bindsByDefault;
+  const offersPin = grain === "cards" && !!(destination?.heldAt ?? active?.heldAt);
+  const pinned = (oracleId: string) => pins[oracleId] ?? pinDefault;
+
+  /**
+   * The bucket a tile stands for: at Cards grain the card, any printing — or,
+   * pinned, the printing drawn; at Printings grain that printing. The
+   * source's to say, not the destination's. Free adds no suggestion: the
+   * card is drawn as All Magic suggests anyway.
    */
   const bucketOf = (card: Card): Bucket =>
-    grain === "printings" ? { oracleId: card.oracleId, printingId: card.id } : { oracleId: card.oracleId };
+    grain === "printings" || (offersPin && pinned(card.oracleId))
+      ? { oracleId: card.oracleId, printingId: card.id }
+      : { oracleId: card.oracleId };
 
   /** What a destination holds of a tile: by bucket where it says, else by printing. */
   const heldIn = (card: Card, dest: PoolDestination | null = destination) =>
@@ -1028,7 +1061,7 @@ export function PoolPanel({
             className="toggle"
             title={
               behind.goal.name
-                ? `Draw ${behind.goal.name} against ${behind.name}: short or over outlined, and what it lacks`
+                ? `Draw ${behind.goal.name} against ${behind.name}: what it lists first, then the rest`
                 : "No goal to draw: choose one in Checks"
             }
           >
@@ -1039,6 +1072,15 @@ export function PoolPanel({
               onChange={(e) => behind.goal!.onShown(e.target.checked)}
             />
             Show goal
+          </label>
+        )}
+        {behind && (
+          <label
+            className="toggle"
+            title={`Keep All Magic's card beside ${behind.name}'s copies of it, so another printing can be added`}
+          >
+            <input type="checkbox" checked={beside} onChange={(e) => setBeside(e.target.checked)} />
+            Show beside
           </label>
         )}
 
@@ -1140,14 +1182,17 @@ export function PoolPanel({
             if (inFront) {
               if (grain === "cards") {
                 const own = inFront.get(card.oracleId);
-                if (own) return own;
+                // Show beside: the copies, then All Magic's candidate after them.
+                if (own && !beside) return own;
+                if (own) lead.push(...own);
               } else {
                 if (!led.has(card.oracleId)) {
                   led.add(card.oracleId);
                   lead.push(...(inFront.get(`${card.oracleId}|`) ?? []));
                 }
                 const own = inFront.get(`${card.oracleId}|${card.id}`);
-                if (own) return [...lead, ...own];
+                if (own && !beside) return [...lead, ...own];
+                if (own) lead.push(...own);
               }
             }
             const dimmed = behind ? true : isDimmed(card.oracleId, lit ? inCollection : null, showNotIn);
@@ -1174,7 +1219,7 @@ export function PoolPanel({
                 ]
                   .filter(Boolean)
                   .join(" ")}
-                onClick={() => onSelect(card)}
+                onClick={() => onSelect(card, { fixed: grain === "printings" })}
                 onMouseEnter={() => onHoverCard?.(card)}
                 onMouseLeave={() => onHoverCard?.(null)}
                 onDoubleClick={() => step?.inc?.()}
@@ -1199,6 +1244,19 @@ export function PoolPanel({
                     className="tile-controls"
                     onClick={(e) => e.stopPropagation()}
                   >
+                  {offersPin && (
+                    <button
+                      className={`tile-pin ${pinned(card.oracleId) ? "bound" : "free"}`}
+                      title={
+                        pinned(card.oracleId)
+                          ? `+ adds ${card.setCode.toUpperCase()} ${card.collectorNumber}: click to add any printing`
+                          : "+ adds the card, any printing: click to add the printing shown"
+                      }
+                      onClick={() => setPins((p) => ({ ...p, [card.oracleId]: !pinned(card.oracleId) }))}
+                    >
+                      📌
+                    </button>
+                  )}
                   {steps.map((s) => (
                   <span key={s.beside ? "beside" : "own"} className={s.active ? "tile-set tile-active" : "tile-set"}>
                     {s.active && (
@@ -1283,7 +1341,7 @@ export function PoolPanel({
                 ]
                   .filter(Boolean)
                   .join(" ")}
-                onClick={() => onSelect(card)}
+                onClick={() => onSelect(card, { fixed: grain === "printings" })}
                 onMouseEnter={() => onHoverCard?.(card)}
                 onMouseLeave={() => onHoverCard?.(null)}
                 onDoubleClick={() => step?.inc?.()}

@@ -201,6 +201,20 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   chooses how the card is drawn — stored, kept across restarts and in the
   library file (`[all_magic]`), and used by every view for a free bucket of
   the card where nothing closer says
+- **Managing printings and binding** (`docs/inventory/buckets.md`):
+  - On an asset's tile the carousel previews; **Set**, over the carousel,
+    stores it (a free
+    count's suggestion, a bound count's printing, merging), **Reset** goes
+    back.
+  - The **pin** 📌: on an asset's tile, bound or free, toggled; drawn only
+    where a count differs from its type's default (a place binds). On All
+    Magic's tile at Cards, whether `+` adds the printing shown or the card.
+  - On All Magic's tile at Printings the carousel does not rotate.
+  - The carousel marks the printings the view's search matches (●), and
+    *Matching* steps through those alone: decided locally, one request per
+    card where the compiler refuses the search.
+  - **Show beside**: All Magic's card kept after an asset's copies of it,
+    so another printing can be added
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are
