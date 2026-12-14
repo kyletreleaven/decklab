@@ -214,7 +214,9 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   - Right-click another tile of the card, *Set as carousel target*: its
     count staged as where the copies go. Within one place.
   - The **pin** 📌: on an asset's tile, bound or free, toggled; drawn only
-    where a count differs from its type's default (a place binds). On All
+    where a count differs from its type's default (a place binds), else on
+    hover. A tile of several counts has it wherever they share a binding —
+    every tile at Printings and Full detail — and toggles them all. On All
     Magic's tile at Cards, whether `+` adds the printing shown or the card.
   - On All Magic's tile at Printings the carousel does not rotate.
   - The carousel marks the printings the view's search matches (●), and

@@ -308,7 +308,11 @@ its own, later.
 
 - **On an asset's tile** it says the line is bound, and toggles it: bound
   to free keeps the printing as the suggestion; free to bound binds to the
-  printing drawn.
+  printing drawn. A tile of several counts has it wherever they share a
+  binding, and toggles them all — always, at Printings and Full detail,
+  where a printing's tile is all bound and a card's free tile all free; at
+  Cards only when they agree. Not one transaction: a refusal stops, saying
+  how many changed, and a second click finishes.
 - **On All Magic's tile** it says whether `+` adds bound or free, and
   toggles that for the card; `+` itself is unchanged. Free adds the card
   with no suggestion: the printing drawn is All Magic's suggestion, the

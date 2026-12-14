@@ -244,8 +244,11 @@ async function exportChecklist(node: AssetNode): Promise<Export> {
 
 /** The one bucket a tile stands for, whole; none when it covers several. */
 function bucketOf(t: Tile): Bucket | null {
-  if (t.buckets.length !== 1) return null;
-  const b = t.buckets[0];
+  return t.buckets.length === 1 ? bucketAt(t, t.buckets[0]) : null;
+}
+
+/** One of a tile's counts as the bucket it is. */
+function bucketAt(t: Tile, b: Tile["buckets"][number]): Bucket {
   return {
     oracleId: t.oracleId,
     ...(b.printingId && { printingId: b.printingId }),
@@ -860,15 +863,24 @@ export function AssetView({
     const place = t.buckets[0].place;
     return { b, id: place?.id ?? s.source.id, type: place ? ("place" as const) : s.source.type };
   };
-  /** Moves a tile's count whole, a refusal said as the view's error. */
-  const rebucket = async (h: NonNullable<ReturnType<typeof home>>, to: Bucket, n: number) => {
-    try {
-      await onRebucket!(h.id, h.b, to, n);
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      return false;
-    }
+  /**
+   * Each of a tile's counts with its place, and their binding where they
+   * share one: what the pin shows and toggles, all together. At Printings
+   * and Full detail they always share it — a printing's tile is all bound,
+   * a card's free tile all free; at Cards a tile may mix them, and has no pin.
+   */
+  const pinOf = (t: Tile, s: Section) => {
+    if (!s.source || t.state === "missing" || !onRebucket || !t.buckets.length) return null;
+    const source = s.source;
+    const counts = t.buckets.map((hb) => ({
+      b: bucketAt(t, hb),
+      id: hb.place?.id ?? source.id,
+      type: hb.place ? ("place" as const) : source.type,
+      qty: hb.qty,
+    }));
+    const bound = counts.every((c) => c.b.printingId);
+    if (!bound && counts.some((c) => c.b.printingId)) return null;
+    return { counts, bound };
   };
 
   const drawTile = (t: Tile, s: Section) => {
@@ -880,7 +892,7 @@ export function AssetView({
         (s.source?.id === selectedCount.sourceId &&
           (!selectedCount.bucket ||
             (!!h && h.id === selectedCount.homeId && bucketKey(h.b) === bucketKey(selectedCount.bucket)))));
-    const bound = !!h?.b.printingId;
+    const pin = pinOf(t, s);
     return (
     <div
       key={`${t.oracleId}:${t.buckets.length === 1 ? bucketKey(bucketOf(t)!) : ""}:${t.state ?? ""}`}
@@ -924,19 +936,34 @@ export function AssetView({
         .join("\n")}
     >
       <CardImage card={t.card} size="small" />
-      {h && (
+      {pin && (
         <button
-          className={["tile-pin", bound ? "bound" : "free", bound !== bindsByDefault(h.type) && "exception"]
+          className={["tile-pin", pin.bound ? "bound" : "free", pin.bound !== bindsByDefault(pin.counts[0].type) && "exception"]
             .filter(Boolean)
             .join(" ")}
-          title={bound ? "Bound to its printing: click to free it" : "Free, any printing: click to bind it to the one shown"}
-          onClick={(e) => {
+          title={
+            (pin.bound ? "Bound to its printing: click to free" : "Free, any printing: click to bind to the one shown") +
+            (pin.counts.length > 1 ? ` all  counts` : " it")
+          }
+          onClick={async (e) => {
             e.stopPropagation();
-            const to = rebound(h.b, t.card.id);
-            // The selected count, re-keyed: the card panel's editor follows it.
-            void rebucket(h, to, t.count).then(
-              (ok) => ok && picked && s.source && onSelectLines?.(s.source, t.oracleId, t.state === "missing", { bucket: to, homeId: h.id }),
-            );
+            // Each count in turn: not one transaction (TODO, *Move transactions*),
+            // so a refusal stops, says so, and a second click finishes the rest.
+            let done = 0;
+            for (const c of pin.counts) {
+              const to = rebound(c.b, t.card.id);
+              try {
+                await onRebucket!(c.id, c.b, to, c.qty);
+              } catch (err) {
+                const why = err instanceof Error ? err.message : String(err);
+                setError(done ? `Changed ${done} of ${pin.counts.length} counts, then: ${why}` : why);
+                return;
+              }
+              done++;
+              // The selected count, re-keyed: the card panel's editor follows it.
+              if (picked && pin.counts.length === 1 && s.source)
+                onSelectLines?.(s.source, t.oracleId, false, { bucket: to, homeId: c.id });
+            }
           }}
         >
           📌
