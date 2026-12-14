@@ -155,9 +155,13 @@ have to be right before the first write.
       `owned` — an agent will read the API's words as claims.
 - ⬜ **An OpenAPI spec** via `@hono/zod-openapi`, so an agent can discover the
       routes rather than be told them.
-- ⬜ **The `decklab` CLI**, a thin client of the routes: JSON by default,
-      `--text` for humans, token from `--token` or `DECKLAB_TOKEN`. An
-      `npm run cli` entry first; a shipped binary once the surface settles.
+- ⬜ **The rest of the `decklab` CLI.** Built: `assets tree | get | put |
+      patch | rm | held` as a thin client of the lab routes (token, port,
+      `--text`), `npm run cli`, and `npm run cli:build` compiling
+      `build/decklab` ([`docs/cli.md`](docs/cli.md); the 🚧 entry under
+      *Lab and the library file*). Left: a command for each route above as
+      it lands (decks, collections, cards, `diff`), and shipping the binary
+      — installed on the path — once the surface settles.
 - ⬜ The CLI cannot find the port without being told. A port file in the data
       dir, written on enable, if the env var proves not enough.
 - ⬜ Remember *Enable* across launches, if re-enabling gets tedious.
@@ -539,8 +543,8 @@ Design in [`docs/lab.md`](docs/lab.md).
 - 🚧 **The `decklab` CLI:** the app's TypeScript compiled into a standalone
       executable (Bun first), read-only on the databases. `dump` and
       `convert` (v4 → 5) built, not yet checked by you; `assets tree | get |
-      put | rm`, through the running app's agent API, built and tried on the
-      real lab. Design in [`docs/cli.md`](docs/cli.md).
+      put | patch | rm | held`, through the running app's agent API, built
+      and tried on the real lab. Design in [`docs/cli.md`](docs/cli.md).
 - 🚧 **The lab on library file version 5**
       ([`docs/library-format-5.md`](docs/library-format-5.md)): the lab
       schema (`lab/1000_assets.sql`), its load and dump (`labdb.ts`), and
