@@ -35,7 +35,7 @@ import { SearchKeeper, type KeepSearch } from "./SearchKeeper";
 import { useRetained } from "../lib/panelState";
 import { availableSorts, comparator, DEFAULT_SORT, direction, type SortKey } from "../lib/sort";
 import { CardFilters } from "./CardFilters";
-import type { Behind } from "./PoolPanel";
+import type { Behind, ViewGrain } from "./PoolPanel";
 import { cardStore, execute, select } from "../lib/db";
 import { isA, type AssetType } from "../lib/ontology";
 import type { Card } from "../lib/types";
@@ -442,6 +442,7 @@ export function AssetView({
   onSearched,
   targetRefusal,
   onTargetTile,
+  onFind,
 }: {
   /**
    * Whose counts the selection is, and which: a tile is outlined only in that
@@ -458,6 +459,8 @@ export function AssetView({
    * selected count's copies go — null, it can. Absent, no such item.
    */
   targetRefusal?: (bucket: Bucket, homeId: string) => string | null;
+  /** Right-click *Find this card in…*, with the tile's place to move copies into. Absent, no such item. */
+  onFind?: (card: Card, placeId: string | null) => void;
   /** Stage this count, drawn as `card`, as the selected count's target. */
   onTargetTile?: (bucket: Bucket, card: Card, homeId: string) => void;
   /** Every checklist in the tree, for a collection's *Checks*. */
@@ -517,9 +520,15 @@ export function AssetView({
   // A deck whose decklist no longer exists: drawn from its places instead.
   const [lost, setLost] = useState(false);
   // A tile's right-click menu: where, and for which count.
-  const [tileMenu, setTileMenu] = useState<{ x: number; y: number; bucket: Bucket; card: Card; homeId: string } | null>(
-    null,
-  );
+  // A tile's right-click menu: where, for which card, and its one count where it is one.
+  const [tileMenu, setTileMenu] = useState<{
+    x: number;
+    y: number;
+    card: Card;
+    /** The tile's place: what *Find* moves copies into. */
+    placeId: string | null;
+    count?: { bucket: Bucket; homeId: string };
+  } | null>(null);
   const closeTileMenu = useCallback(() => setTileMenu(null), []);
   const [shown, setShown] = useState<Record<string, number>>({});
   // The search, kept as the pool panel keeps its own, under the same key: it
@@ -539,12 +548,18 @@ export function AssetView({
   // The sort, too: the same fields All Magic behind reads, so both layers keep one order.
   const [sort, setSort] = useRetained<SortKey>(stateKey, "sort", DEFAULT_SORT);
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
+  // The grain, shared with the pool panel drawing All Magic behind: one value
+  // for both toolbars. A place or a sum draws at any of the three; a
+  // checklist or a list pool a tile a count always, a deck by zone.
+  const [grain, setGrain] = useRetained<ViewGrain>(stateKey, "grain", "cards");
+  const offersFull = node.type === "place" || node.type === "sum";
+  const tileGrain: TileGrain = !offersFull ? "card" : grain === "full" ? "line" : grain === "printings" ? "printing" : "card";
   const activeFilters = countActiveFilters(filter);
   const ownQuery = toScryfallQuery(filter).trim();
   const query = search?.within ? withinQuery(search.within, ownQuery) : ownQuery;
   // Half-typed: said, and the last answer kept.
   const [queryError, setQueryError] = useState<string | null>(null);
-  const [front, setFront] = useState<Record<"cards" | "printings", Tile[]> | null>(null);
+  const [front, setFront] = useState<Record<ViewGrain, Tile[]> | null>(null);
 
   // A refresh is not a reopen (bug 006): reset only when the asset changes;
   // an edit reads it again and swaps the new in over the old, keeping the
@@ -584,7 +599,7 @@ export function AssetView({
           {
             // A checklist a tile per line: its lines overlap, a card's total says nothing.
             tiles: await lineContents(lab, store, node.id, {
-              by: node.type === "place" ? "card" : "line",
+              by: node.type === "place" ? tileGrain : "line",
               query,
             }),
             atLeast: node.type === "checklist",
@@ -594,7 +609,7 @@ export function AssetView({
       if (node.type === "sum")
         return [
           {
-            tiles: await sumContents(lab, store, node.id, { query }),
+            tiles: await sumContents(lab, store, node.id, { by: tileGrain, query }),
             source: { id: node.id, type: node.type, name: node.name },
           },
         ];
@@ -647,7 +662,7 @@ export function AssetView({
     };
     // The path as text: a reloaded tree hands over new arrays for the same path.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, node.type, node.path.join("/"), version, refreshKey, query, behindNow]);
+  }, [node.id, node.type, node.path.join("/"), version, refreshKey, query, behindNow, tileGrain]);
 
   // In front of All Magic: the asset's tiles at each grain, unsearched — the
   // search goes to Scryfall, and a tile shows where its card turns up.
@@ -665,11 +680,11 @@ export function AssetView({
             : lineContents(lab, store, node.id, { by });
       if (drawnByLine(node.type)) {
         const lines = await at("line");
-        if (live) setFront({ cards: lines, printings: lines });
+        if (live) setFront({ cards: lines, printings: lines, full: lines });
         return;
       }
-      const [cards, printings] = await Promise.all([at("card"), at("printing")]);
-      if (live) setFront({ cards, printings });
+      const [cards, printings, full] = await Promise.all([at("card"), at("printing"), at("line")]);
+      if (live) setFront({ cards, printings, full });
     })().catch((e) => live && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       live = false;
@@ -883,9 +898,15 @@ export function AssetView({
         if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", h ? { bucket: h.b, homeId: h.id } : undefined);
       }}
       onContextMenu={(e) => {
-        if (!h || !targetRefusal) return;
+        if (!onFind && !(h && targetRefusal)) return;
         e.preventDefault();
-        setTileMenu({ x: e.clientX, y: e.clientY, bucket: h.b, card: t.card, homeId: h.id });
+        setTileMenu({
+          x: e.clientX,
+          y: e.clientY,
+          card: t.card,
+          placeId: h?.id ?? s.source?.id ?? null,
+          ...(h && { count: { bucket: h.b, homeId: h.id } }),
+        });
       }}
       onMouseEnter={() => onHoverCard?.(t.card)}
       onMouseLeave={() => onHoverCard?.(null)}
@@ -1094,31 +1115,44 @@ export function AssetView({
   );
 
   // A tile's right-click menu, in either layout: alone, or All Magic behind (bug 015).
-  const tileMenuEl =
-    tileMenu && targetRefusal
-      ? (() => {
-          const why = targetRefusal(tileMenu.bucket, tileMenu.homeId);
+  const tileMenuEl = tileMenu ? (
+    <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
+      {onFind && (
+        <button
+          role="menuitem"
+          onClick={() => {
+            onFind(tileMenu.card, tileMenu.placeId);
+            setTileMenu(null);
+          }}
+        >
+          Find this card in…
+        </button>
+      )}
+      {tileMenu.count &&
+        targetRefusal &&
+        (() => {
+          const { bucket, homeId } = tileMenu.count;
+          const why = targetRefusal(bucket, homeId);
           return (
-            <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
-              <span
-                className={why ? "hint-wrap" : undefined}
-                title={why ?? "The selected count's copies go here: choose how many, then Set"}
+            <span
+              className={why ? "hint-wrap" : undefined}
+              title={why ?? "The selected count's copies go here: choose how many, then Set"}
+            >
+              <button
+                role="menuitem"
+                disabled={!!why}
+                onClick={() => {
+                  onTargetTile?.(bucket, tileMenu.card, homeId);
+                  setTileMenu(null);
+                }}
               >
-                <button
-                  role="menuitem"
-                  disabled={!!why}
-                  onClick={() => {
-                    onTargetTile?.(tileMenu.bucket, tileMenu.card, tileMenu.homeId);
-                    setTileMenu(null);
-                  }}
-                >
-                  Set as carousel target
-                </button>
-              </span>
-            </ContextMenu>
+                Set as carousel target
+              </button>
+            </span>
           );
-        })()
-      : null;
+        })()}
+    </ContextMenu>
+  ) : null;
 
   if (behindNow && front)
     return (
@@ -1127,11 +1161,12 @@ export function AssetView({
         {renderBehind!({
           name: node.name,
           present: new Set(front.cards.map((t) => t.oracleId)),
-          tilesAt: (grain) => {
+          offersFull,
+          tilesAt: (at) => {
             const m = new Map<string, ReactNode[]>();
-            for (const t of front[grain]) {
+            for (const t of front[at]) {
               const k =
-                grain === "cards"
+                at === "cards"
                   ? t.oracleId
                   : `${t.oracleId}|${t.buckets[0]?.printingId ?? ""}`;
               m.set(k, [...(m.get(k) ?? []), drawTile(t, frontSection)]);
@@ -1192,6 +1227,22 @@ export function AssetView({
                 kept={splitSearch(filter)}
                 onRevert={(s) => setFilter({ query: s.query, ...s.filters })}
               />
+            )}
+            {offersFull && (
+              // Shared with the pool panel's when All Magic is behind: one grain.
+              <div className="segmented">
+                {(
+                  [
+                    ["cards", "Cards", "One tile per card"],
+                    ["printings", "Printings", "One tile per printing"],
+                    ["full", "Full detail", "One tile per count: finish, attributes and binding apart"],
+                  ] as const
+                ).map(([g, label, title]) => (
+                  <button key={g} className={grain === g ? "on" : ""} onClick={() => setGrain(g)} title={title}>
+                    {label}
+                  </button>
+                ))}
+              </div>
             )}
             <label className="toggle" title={`Order ${node.name}`}>
               Sort

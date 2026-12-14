@@ -407,16 +407,10 @@ checklist*). Local only, no requests.
       printings and binding*):
       - What `−` takes when the destination holds both a bound and a free
         count of the card.
-      - **Full detail** grain, a tile a count: one toggle *Cards | Printings
-        | Full detail* for any asset, All Magic behind stopping at
-        Printings; kept once for both toolbars, with bug 013. At a coarser
-        grain a tile of several counts has its editor disabled, saying so.
-      - **Find this card in…**, a dialog: every asset holding or asking for
-        the card, *move here* from any — the place for moves between
-        places. From the card panel, any tile's right-click, a goal's
-        lacking tile. Replaces `FindSection`.
-      - Then remove the top of the card panel (`BucketsSection`), its jobs
-        all moved (`buckets.md` → *The top of the card panel goes*).
+      - **The rest of *Find this card in…*** (built from the card panel and
+        an asset tile's right-click): All Magic's tiles' right-click, in
+        `PoolPanel`; a button on a goal's lacking tile; more than one at a
+        time.
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
       `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
       (`buckets.md` → *The gotcha*).
@@ -936,6 +930,30 @@ collection (see `CLAUDE.md` → *Vocabulary*). One live path still breaks that.
 ## Known debt
 
 Small, known, and cheap to fix — listed so they don't get rediscovered.
+
+- ⬜ **Component tests for the views.** Set up (Testing Library and jsdom,
+  opted into per file with `// @vitest-environment jsdom`; the first is
+  `ContextMenu.test.tsx`). Every UI bug this far was in drawing or UI state,
+  which nothing tested:
+  1. **A harness** for `AssetView` and `PoolPanel`: `lib/db` mocked to an
+     in-memory lab (`node:sqlite` and the migrations, as `assets.test.ts`
+     does) seeded from a small v5 fixture; `scheduledFetch` mocked to throw,
+     so a component test can never send a request, and what it needs from
+     Scryfall comes from a fake.
+  2. **Regression tests for bugs 012, 015, 016**, failing on the old code
+     where possible: with *Show beside*, All Magic's tile is the one
+     selected; only the selected count is outlined, and the right-click menu
+     is drawn in both layouts; Printings → Cards never draws a printing
+     twice. They stand in for the in-app repros those bugs await. (014 is
+     covered by `selection.test.ts`.)
+  3. From then on, a UI change comes with its test.
+- ⬜ **One owner per piece of state, enforced where it can be.** Bugs 012–016
+  were one value kept in two places and synced. Two steps: make `useRetained`
+  the only way into shared panel state (`retain` and `retained` stop being
+  used directly; `PoolPanel`'s results cache gets a hook of its own), and
+  write the rule into `docs/principles.md`. A linter (`react-hooks`, and a
+  rule for effects copying props into state) would need ESLint, which the
+  project does not have — its `eslint-disable` comments do nothing.
 
 - ⬜ **Scope is single-valued.** Removing the chips lost checking a deck against
   several collections at once. That should come back as *multi-select in the

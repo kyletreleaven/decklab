@@ -171,11 +171,14 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   inside it, and decks by their zones, recursively. A folder inside one
   counts for nothing, so what counts is where you put it. Drawn like a
   place, with search, filters and *Show not in*; each copy says which place
-  it is in, and its buttons and *Change…* act on that place
-- **Fill a slot from a collection:** select a card a deck is missing, and
-  the detail asks which collection to look in (kept per deck), then lists
-  that collection's copies by place, each with `←` to move one into the
-  zone
+  it is in, and its buttons, pin and editor act on that place
+- **Find this card in…**: a dialog of every asset with a count of the card,
+  under what its counts say — held in (places), asked for by (checklists),
+  listed in (pools) — each count its own row; read from the lab, no
+  requests. Given a place, `←` moves one copy into it from any other place
+  holding it, its count kept: how a deck's missing slot is filled. Opened
+  from the card panel (on a deck's missing card, beside *Missing from*) and
+  from any asset tile's right-click.
 - **Convert** a place to a checklist and back, refused where a zone must stay
   its kind; a folder to a collection and back
 - **List pools** hold cards or printings as members. **Query pools** keep a
@@ -231,12 +234,13 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   `←`). All Magic, query pools and collections have only the target's, so
   they send without switching views. A tile standing for several buckets
   has its buttons greyed
-- **Buckets in the detail:** selecting a tile in an asset lists its card's
-  buckets there, each with the target's buttons and *Change…* — move some
-  or all of a bucket to another printing, finish or attributes (condition,
-  signed, altered, note), or clear them; a bucket that already exists is
-  merged into. The carousel above draws the printing highlighted in
-  *Change…*'s menu, else the one chosen, so you see what you will get
+- **Cards | Printings | Full detail:** a place or a collection drawn a tile
+  per card, per printing, or per count — finish, attributes and binding
+  apart, so every tile is one count, and the carousel's editor and the pin
+  work on all of them. One grain shared with the pool panel drawing All
+  Magic behind, which draws Full detail at Printings, the copies a tile a
+  count. Checklists and list pools are always a tile a count; decks, by
+  zone. On a tile of several counts the editor says to switch
 - **Searching an asset:** places, checklists and pools have the search bar
   and filters, answered locally with no requests. A line with no printing
   recorded never matches a printing-level term like `s:` or `r:`, either

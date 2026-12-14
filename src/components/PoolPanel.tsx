@@ -124,6 +124,13 @@ export interface PoolDestination {
  * printing grain*): a candidate a card, or a candidate a printing.
  */
 export type Grain = "cards" | "printings";
+/**
+ * The grain a view draws at, shared by an asset's view and the pool panel
+ * drawing All Magic behind it: *Full detail* splits further than All Magic can
+ * — finish, attributes and binding describe copies — so All Magic draws it at
+ * Printings, and the asset's copies a tile a count.
+ */
+export type ViewGrain = Grain | "full";
 
 type Row =
   | { kind: "card"; key: string; card: Card }
@@ -339,7 +346,7 @@ export function PoolPanel({
   /** Inverts the sort's useful default rather than forcing ascending. */
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const [layout, setLayout] = useRetained<"wall" | "list">(stateKey, "layout", "wall");
-  const [chosenGrain, setGrain] = useRetained<Grain>(stateKey, "grain", "cards");
+  const [chosenGrain, setGrain] = useRetained<ViewGrain>(stateKey, "grain", "cards");
   // Show beside: All Magic's candidate drawn after the asset's copies, not
   // evicted by them (docs/inventory/buckets.md → *Candidates*).
   const [beside, setBeside] = useRetained<boolean>(stateKey, "beside", false);
@@ -380,7 +387,7 @@ export function PoolPanel({
   // draws the old rows until the new land, and must know what they are (bug 016).
   const [fetched, setFetched] = useState<{ rows: Row[]; grain: Grain }>(() => ({
     rows: cached.current.rows ?? [],
-    grain: (retained(stateKey).grain as Grain | undefined) ?? "cards",
+    grain: (retained(stateKey).grain as ViewGrain | undefined) === "cards" || !retained(stateKey).grain ? "cards" : "printings",
   }));
   const rows = fetched.rows;
   const [shown, setShown] = useState(() => cached.current.shown ?? PAGE);
@@ -492,8 +499,14 @@ export function PoolPanel({
   // Printings only where offered, and only of All Magic: a local list is
   // already at printing grain.
   const offersGrain = grainToggle && drawn === "universe";
-  const grain: Grain = offersGrain ? chosenGrain : "cards";
-  const inFront = useMemo(() => behind?.tilesAt(grain), [behind, grain]);
+  // Full detail only with an asset in front that splits so far; All Magic draws it at Printings.
+  const viewGrain: ViewGrain = !offersGrain
+    ? "cards"
+    : chosenGrain === "full" && !behind?.offersFull
+      ? "printings"
+      : chosenGrain;
+  const grain: Grain = viewGrain === "full" ? "printings" : viewGrain;
+  const inFront = useMemo(() => behind?.tilesAt(viewGrain), [behind, viewGrain]);
   /** The asset in front's goal, when drawn. */
   const goal = behind?.goal?.shown && behind.goal.name ? behind.goal : null;
   /** What the goal asks of a card the asset in front lacks: its badge, `0/n`. */
@@ -1031,12 +1044,21 @@ export function PoolPanel({
               Cards
             </button>
             <button
-              className={grain === "printings" ? "on" : ""}
+              className={viewGrain === "printings" ? "on" : ""}
               onClick={() => setGrain("printings")}
               title="One tile per printing"
             >
               Printings
             </button>
+            {behind?.offersFull && (
+              <button
+                className={viewGrain === "full" ? "on" : ""}
+                onClick={() => setGrain("full")}
+                title="All Magic a tile per printing; your copies a tile per count — finish, attributes and binding apart"
+              >
+                Full detail
+              </button>
+            )}
           </div>
         )}
 
@@ -1429,8 +1451,10 @@ export interface Behind {
   name: string;
   /** Oracle ids it has presence on. */
   present: Set<string>;
-  /** Its tiles keyed as the grain draws them: by card, or by `card|printing`. */
-  tilesAt: (grain: Grain) => Map<string, ReactNode[]>;
+  /** Its tiles keyed as the grain draws them: by card, or by `card|printing` — at Full detail, several a key. */
+  tilesAt: (grain: ViewGrain) => Map<string, ReactNode[]>;
+  /** It splits further than printings: *Full detail* is offered. */
+  offersFull?: boolean;
   /** Back to the asset alone. */
   onHide: () => void;
   /**

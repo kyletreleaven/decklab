@@ -20,7 +20,7 @@ import type { KeepSearch } from "./components/SearchKeeper";
 import { SplitPane } from "./components/SplitPane";
 import { AssetTree } from "./components/AssetTree";
 import { AssetView, type LabTarget } from "./components/AssetView";
-import { BucketsSection, FindSection } from "./components/BucketsSection";
+import { FindDialog } from "./components/FindDialog";
 import { LAB_CHANGED } from "./api/bridge";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import {
@@ -55,7 +55,7 @@ import {
   type Creatable,
   type Bucket,
 } from "./lib/assets";
-import type { AssetType } from "./lib/ontology";
+import { isA, type AssetType } from "./lib/ontology";
 import { cardStore, execute, processKind, rowToCard, select, type CardRow } from "./lib/db";
 import * as collectionsApi from "./lib/collections";
 import { UNIVERSE_ID, UNIVERSE_NAME } from "./lib/collections";
@@ -606,19 +606,16 @@ export default function App() {
   /** Stage another count as the target: its printing, binding, finish and attributes, the split kept. */
   const targetTile = (bucket: Bucket, card: Card) => dispatch({ type: "target", bucket, card });
   /**
-   * What a deck's missing slot can be filled from: sum collections and
-   * places, but not a deck's own zones — a deck is found through the sum
-   * holding it. By path.
+   * *Find this card in…*: the card, and the place copies move into — the one
+   * given, if it is a place (a deck's zone is one); else none, and the
+   * dialog only finds.
    */
-  const findIn = useMemo(
-    () =>
-      [...assetById.values()]
-        .filter((n) => n.type === "sum" || (n.type === "place" && assetById.get(n.parentId)?.type !== "deck"))
-        .map((n) => ({ id: n.id, type: n.type, label: n.path.join("/") }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [assetById],
-  );
-  /** One copy into the deck's zone that misses it, from a place, its bucket kept. */
+  const [finding, setFinding] = useState<{ card: Card; into: { id: string; name: string } | null } | null>(null);
+  const openFind = (card: Card, intoId: string | null) => {
+    const node = intoId ? assetById.get(intoId) : undefined;
+    setFinding({ card, into: node && isA(node.type, "place") ? { id: node.id, name: node.path.join("/") } : null });
+  };
+  /** One copy into a place, from another, its bucket kept: *Find this card in…*'s `←`. */
   const takeInto = async (zoneId: string, fromId: string, bucket: Bucket) => {
     try {
       await moveLines(labSql, null, { assetId: fromId, bucket }, { assetId: zoneId, bucket }, 1);
@@ -1396,6 +1393,7 @@ export default function App() {
             onRebucket={moveBucket}
             targetRefusal={targetRefusal}
             onTargetTile={targetTile}
+            onFind={lab ? openFind : undefined}
             onSearched={setViewSearch}
             behindShown={behindShown.has(currentAsset.id)}
             onBehind={(on) =>
@@ -1593,7 +1591,7 @@ export default function App() {
           const e = countEdit;
           const members = linesSource.type === "list pool";
           const set = !e
-            ? { disabled: true, title: "This tile is several counts: change one from the card panel's list" }
+            ? { disabled: true, title: "This tile is several counts: switch to Full detail to edit one" }
             : e.same
               ? { disabled: true, title: "Nothing staged changes the count" }
               : e.badFinish
@@ -1616,6 +1614,9 @@ export default function App() {
             fields:
               e && !members ? (
                 <CountFieldsRow fields={e.fields} finishes={e.finishes} onChange={(fields) => dispatch({ type: "fields", fields })} />
+              ) : !e && selectedLines && !selectedLines.bucket && !selectedLines.missing ? (
+                // Several counts in one tile: the editor needs one.
+                <div className="hint">This tile is several counts: switch to Full detail to edit one.</div>
               ) : null,
           };
         })()}
@@ -1642,27 +1643,28 @@ export default function App() {
         }}
         refreshKey={refreshKey}
         lab={
-          !linesSource || !selectedLines ? null : selectedLines.missing && currentAsset ? (
-            // Missing from a deck's zone: where to fill it from.
-            <FindSection
-              oracleId={selectedLines.oracleId}
-              deckId={currentAsset.id}
-              into={{ id: linesSource.id, name: linesSource.path.join("/") }}
-              collections={findIn}
-              version={targetVersion}
-              onTake={(fromId, bucket) => takeInto(linesSource.id, fromId, bucket)}
-            />
-          ) : (
-            <BucketsSection
-              source={linesSource}
-              oracleId={selectedLines.oracleId}
-              target={labTargeting}
-              version={targetVersion}
-              onMove={moveBucket}
-            />
+          !linesSource || !selectedLines ? null : (
+            <div className="buckets-head">
+              {selectedLines.missing && <>Missing from <strong>{linesSource.path.join("/")}</strong>. </>}
+              <button onClick={() => openFind(selectedCard!, selectedLines.homeId ?? linesSource.id)}>
+                Find this card in…
+              </button>
+            </div>
           )
         }
       />
+
+      {finding && (
+        <FindDialog
+          oracleId={finding.card.oracleId}
+          name={finding.card.name}
+          assets={assetById}
+          into={finding.into}
+          version={targetVersion}
+          onTake={(fromId, bucket) => takeInto(finding.into!.id, fromId, bucket)}
+          onClose={() => setFinding(null)}
+        />
+      )}
 
       {importTarget && (
         <ImportDialog

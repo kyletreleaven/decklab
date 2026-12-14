@@ -10,6 +10,7 @@ import {
   assetTree,
   bucketKey,
   bucketsOf,
+  whereIs,
   builtContents,
   convertAsset,
   createAsset,
@@ -199,6 +200,20 @@ describe("the lab's assets, for display", () => {
     };
     return walk(await assetTree(sqlOver(db)))!;
   };
+
+  it("finds a card everywhere it has a count, each count its own row", async () => {
+    const where = await whereIs(sqlOver(db), "bolt");
+    const total = (path: string, rows: typeof where) =>
+      rows.filter((r) => r.assetId === path).reduce((n, r) => n + (r.qty ?? 0), 0);
+    const [red, list, box, side] = await Promise.all(
+      ["Binders/Red", "Decks/Burn/main", "Decks/Burn box/main", "Sideboards/Burn"].map(find),
+    );
+    // Held: Red's three counts; asked: the decklist's; held: the deck box's zone.
+    expect(where.filter((r) => r.assetId === red)).toHaveLength(3);
+    expect([total(red, where), total(list, where), total(box, where)]).toEqual([6, 4, 3]);
+    // The sideboard checklist asks only for Sol Ring.
+    expect(where.some((r) => r.assetId === side)).toBe(false);
+  });
 
   it("creates an empty asset, numbering a taken name", async () => {
     const binders = await find("Binders");

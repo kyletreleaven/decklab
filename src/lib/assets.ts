@@ -1414,17 +1414,52 @@ export async function bucketsOf(
   const order = (r: { bucket: Bucket; place?: Place }) => `${r.place?.name ?? ""}\u0000${bucketKey(r.bucket)}`;
   return rows
     .map((r) => ({
-      bucket: {
-        oracleId,
-        ...(r.printing_id !== "" && { printingId: r.printing_id }),
-        ...(r.finish !== "" && { finish: r.finish }),
-        attrs: JSON.parse(r.attrs) as Record<string, unknown>,
-        ...(r.shown_id !== "" && { shownId: r.shown_id }),
-      },
+      bucket: rowBucket(oracleId, r),
       qty: r.qty,
       ...(r.place && { place: r.place }),
     }))
     .sort((a, b) => (order(a) < order(b) ? -1 : 1));
+}
+
+/** A line's or member's row as the bucket it is. */
+function rowBucket(
+  oracleId: string,
+  r: { printing_id: string; finish: string; attrs: string; shown_id: string },
+): Bucket {
+  return {
+    oracleId,
+    ...(r.printing_id !== "" && { printingId: r.printing_id }),
+    ...(r.finish !== "" && { finish: r.finish }),
+    attrs: JSON.parse(r.attrs) as Record<string, unknown>,
+    ...(r.shown_id !== "" && { shownId: r.shown_id }),
+  };
+}
+
+/**
+ * Where a card is (*Find this card in…*, docs/inventory/buckets.md): every
+ * asset with a count of it or a member — places holding it, checklists
+ * asking for it, pools listing it — each count its own row. `qty` null for a
+ * pool's member, which has none. Sums are left out: their places say it, and
+ * a query pool would be a search to run, not a row to read. Local: no requests.
+ */
+export async function whereIs(
+  lab: Sql,
+  oracleId: string,
+): Promise<{ assetId: string; bucket: Bucket; qty: number | null }[]> {
+  const rows = await lab.select<{
+    asset_id: string;
+    printing_id: string;
+    finish: string;
+    attrs: string;
+    shown_id: string;
+    qty: number | null;
+  }>(
+    `SELECT asset_id, printing_id, finish, attrs, shown_id, qty FROM lines WHERE oracle_id = $1
+     UNION ALL
+     SELECT asset_id, printing_id, finish, attrs, shown_id, NULL AS qty FROM pool_members WHERE oracle_id = $1`,
+    [oracleId],
+  );
+  return rows.map((r) => ({ assetId: r.asset_id, bucket: rowBucket(oracleId, r), qty: r.qty }));
 }
 
 /** Refuse an attribute outside the fixed set, or of the wrong kind; declare it if new. */

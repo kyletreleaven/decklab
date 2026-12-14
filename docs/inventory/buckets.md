@@ -376,19 +376,21 @@ A split by printing alone can also be done with *Show beside*: `+` on the
 candidate, `−` on the free count. A split by finish or attributes cannot,
 All Magic having no *LP* to add; it needs the transfer.
 
-**The top of the card panel goes.** Its list of the card's counts in the
-asset (`BucketsSection`) did four jobs, each now elsewhere:
+**The top of the card panel goes** (done: removed). Its list of the card's
+counts in the asset (`BucketsSection`) did four jobs, each now elsewhere:
 
 | Job | Now |
 | --- | --- |
 | a count's printing, bound or free | the carousel's Set, and the pin |
 | its finish and attributes, and splits | the carousel's editor and its transfer |
 | a tile of several counts | the **Full detail** grain, a tile a count, so every tile is one count to edit; at a coarser grain such a tile's editor is disabled, saying so |
-| where else the card is (`FindSection`, for a deck's missing card) | **Find this card in…**, a dialog |
+| where else the card is (`FindSection`, for a deck's missing card; removed) | **Find this card in…**, a dialog |
 
-**Find this card in…** (design, not built): every asset holding the card or
-asking for it, its counts in each, and *move here* from any of them into
-the asset open. Opened from the card panel, from any tile's right-click —
+**Find this card in…** (built, but for All Magic's tiles and the goal's
+button): every asset holding the card or asking for it, its counts in each,
+and *move here* from any of them into the asset open — a place, the tile's
+own; opened elsewhere, the dialog only finds. Sums are not listed (their
+places are), nor query pools (a search to run, not a row to read). Opened from the card panel, from any tile's right-click —
 All Magic's too: it asks for every card, so any card is one to find — and
 as a button on a goal's lacking tile, its main use. It
 generalises `FindSection`, which offers one collection at a time and only
@@ -423,11 +425,12 @@ that drops nothing and shows buckets as written — a tile a count — is for
 later, and is what makes every tile editable (*Managing printings and
 binding* → *The top of the card panel goes*).
 
-**One toggle, three values** (design, not built): *Cards | Printings | Full
+**One toggle, three values** (built): *Cards | Printings | Full
 detail*, a chain, each splitting the last — by printing, then by finish,
-attributes and binding. An asset alone takes all three, a choice where
-today the type decides (a place merged by card, a checklist a tile per
-count; checklists keep Full detail as their default). **All Magic goes
+attributes and binding. A place or a sum takes all three. Built narrower
+than first designed: a checklist or a list pool stays a tile a count, no
+toggle — its counts overlap, and a card's total says nothing — and a deck
+is drawn by zone. **All Magic goes
 down to Printings, no further**: finish, attributes and binding describe
 copies, and it has none. So with All Magic behind, Full detail draws it at
 Printings and the asset's copies a tile a count — several counts of one
