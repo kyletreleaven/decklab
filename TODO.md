@@ -55,6 +55,25 @@ app does, kept out of here so this file stays about what is left.
 
 ## Next up
 
+### Search semantics: *some* and *all* — on deck
+
+What a local search means for a bucket that leaves a key out
+([`docs/inventory/buckets.md`](docs/inventory/buckets.md) → *Querying a
+bucket that leaves a key out*). Related: bug
+[011](bugs/011-goal-misses-in-set-cards-with-all-magic-behind.md), the
+goal's `in:<set>`.
+
+- ⬜ **A search reads a pattern as *some*, a record as *all***: the
+      local search asks the whole query of each printing that fills a
+      bucket, then quantifies — replacing `unknownPrinting`'s term-by-term
+      `NULL` for records, and the drawn printing for a checklist's lines
+      (the goal a view draws, today). Sometimes needs print runs: answer
+      over the known, fetch only what it cannot settle, counted first. Then
+      a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
+- ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
+      `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
+      (`buckets.md` → *The gotcha*).
+
 ### Backend factoring and a companion CLI ⭐ — next
 
 An agent should be able to do what the app does — search the card cache, read
@@ -395,14 +414,6 @@ What is built is in [`FEATURES.md`](FEATURES.md) → *The lab*.
 **Next: a collection checks a checklist** (journey E step 4; design in
 [`docs/inventory/goals.md`](docs/inventory/goals.md) → *A collection checks a
 checklist*). Local only, no requests.
-- ⬜ **A search reads a pattern as *some*, a record as *all***
-      (`buckets.md` → *Querying a bucket that leaves a key out*): the
-      local search asks the whole query of each printing that fills a
-      bucket, then quantifies — replacing `unknownPrinting`'s term-by-term
-      `NULL` for records, and the drawn printing for a checklist's lines
-      (the goal a view draws, today). Sometimes needs print runs: answer
-      over the known, fetch only what it cannot settle, counted first. Then
-      a **filtered checklist** (`asset-tree.md` → *Filtered assets*).
 - ⬜ **The rest of managing printings** (`buckets.md` → *Managing
       printings and binding*):
       - What `−` takes when the destination holds both a bound and a free
@@ -411,9 +422,6 @@ checklist*). Local only, no requests.
         an asset tile's right-click): All Magic's tiles' right-click, in
         `PoolPanel`; a button on a goal's lacking tile; more than one at a
         time.
-- ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
-      `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
-      (`buckets.md` → *The gotcha*).
 - ⬜ **Deleting what is referred to breaks it** (`asset-tree.md` →
       *Deleting what is referred to*): `deleteAsset` turns pinned `base`,
       `checks`, `list`, `shows` and `of` references to the deleted asset
