@@ -2,13 +2,15 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { CardDetail } from "./components/CardDetail";
 import { ANY_FINISHES, CountFieldsRow, CountOverlay } from "./components/CountEditor";
-import { editedBucket, fieldsOf, transfer, type CountFields } from "./lib/countEdit";
+import { editedBucket, fieldsOf, transfer } from "./lib/countEdit";
+import { carouselAt, isStaged, NO_SELECTION, selection } from "./lib/selection";
 import { DeckView } from "./components/DeckView";
 import { ExportDialog, type Export } from "./components/ExportDialog";
 import { ImportDialog, type ImportTarget } from "./components/ImportDialog";
@@ -195,48 +197,32 @@ export default function App() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [view, setView] = useState<View>(UNIVERSE_VIEW);
   const [touched, setTouched] = useState<Touched[]>([]);
-  const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   /**
-   * The selected tile is one printing of All Magic, at Printings: the
-   * carousel does not rotate on it (docs/inventory/buckets.md → *Managing
-   * printings and binding*).
+   * The selected tile and everything staged on it — its counts, where the
+   * carousel is, the count's edit — one value, changed whole
+   * (`lib/selection.ts`).
    */
-  const [selectedFixed, setSelectedFixed] = useState(false);
+  const [sel, dispatch] = useReducer(selection, NO_SELECTION);
+  const selectedCard = sel.card;
+  const selectedLines = sel.lines;
+  /** A tile chosen, its counts kept: an asset's view reports them next. Ends any staged edit. */
   const selectCard = useCallback((card: Card, how?: { fixed?: boolean }) => {
-    setSelectedCard(card);
-    setSelectedFixed(!!how?.fixed);
-    // A staged edit is the tile's: any selection ends it, one of the same
-    // printing included — and the carousel goes back to the tile's printing.
-    setPreview(null);
-    setDraftFields(null);
-    setDraftTarget(null);
-    setCrossing(undefined);
-    setCarouselReset((k) => k + 1);
+    dispatch({ type: "select", card, fixed: how?.fixed });
   }, []);
   /**
    * A pool panel's tile chosen — All Magic's: no asset's counts are selected,
    * so the carousel acts on All Magic's tile even beside an asset's copy
    * of the card (bug 012).
    */
-  const selectFromPool = useCallback(
-    (card: Card, how?: { fixed?: boolean }) => {
-      setSelectedLines(null);
-      selectCard(card, how);
-    },
-    [selectCard],
-  );
-  /** The carousel's printing while it previews an asset's tile; nothing stored until Set. */
-  const [preview, setPreview] = useState<Card | null>(null);
-  /** The rest of the staged edit: the count's fields, null untouched; the number crossing, undefined untouched. */
-  const [draftFields, setDraftFields] = useState<CountFields | null>(null);
-  const [crossing, setCrossing] = useState<number | undefined>(undefined);
-  /** Another count chosen as the target (*Set as carousel target*): the edit starts from it, not the count itself. */
-  const [draftTarget, setDraftTarget] = useState<{ bucket: Bucket; card: Card } | null>(null);
-  /** Bumped by Reset: the carousel goes back to the tile's printing. */
-  const [carouselReset, setCarouselReset] = useState(0);
+  const selectFromPool = useCallback((card: Card, how?: { fixed?: boolean }) => {
+    dispatch({ type: "select", card, fixed: how?.fixed, lines: null });
+  }, []);
   /** The search of the view in front, for the carousel to mark what matches. */
   const [viewSearch, setViewSearch] = useState("");
   const [hoveredCard, setHoveredCard] = useState<Card | null>(null);
+  /** Where the carousel is on a hovered card: browsing it, forgotten when the hover moves. */
+  const [hoverAt, setHoverAt] = useState<Card | null>(null);
+  useEffect(() => setHoverAt(null), [hoveredCard?.id]);
   const hoverClear = useRef<number | null>(null);
   const [entries, setEntries] = useState<DeckEntry[]>([]);
   const [dialog, setDialog] = useState<"deck" | "collection" | null>(null);
@@ -528,13 +514,6 @@ export default function App() {
    */
   /** Asset views drawing All Magic behind the asset, by asset id. */
   const [behindShown, setBehindShown] = useState<Set<string>>(new Set());
-  const [selectedLines, setSelectedLines] = useState<{
-    sourceId: string;
-    oracleId: string;
-    missing: boolean;
-    /** The tile's one count, where it is one: what the carousel's Set changes. */
-    bucket?: Bucket;
-  } | null>(null);
   const linesSource =
     view.kind === "asset" && selectedLines && selectedCard?.oracleId === selectedLines.oracleId
       ? (assetById.get(selectedLines.sourceId) ?? null)
@@ -567,36 +546,35 @@ export default function App() {
    * The carousel as the selected count's editor (docs/inventory/buckets.md →
    * *The carousel as the count's editor*): the count, the bucket the staged
    * edit would make it, whether one is held already, and the split. Null
-   * where the tile is no single count. Read from the counts as they are, so
-   * a pin toggled since the click finds the count again — the only one, if
-   * its key moved.
+   * where the tile is no single count, or the count is gone. A pin toggled
+   * reports the count's new key, so the editor keeps up with it.
    */
   const countEdit = (() => {
     if (!linesSource || !selectedLines?.bucket || !selectedCounts) return null;
     const key = bucketKey(selectedLines.bucket);
-    const one =
-      selectedCounts.find((r) => bucketKey(r.bucket) === key) ??
-      (selectedCounts.length === 1 ? selectedCounts[0] : undefined);
+    const one = selectedCounts.find(
+      (r) => bucketKey(r.bucket) === key && (r.place?.id ?? linesSource.id) === (selectedLines.homeId ?? linesSource.id),
+    );
     if (!one) return null;
     const home = one.place?.id ?? linesSource.id;
     // What the edit starts from: the count itself, or a target chosen from its tiles.
-    const base = draftTarget?.bucket ?? one.bucket;
-    const fields = draftFields ?? fieldsOf(base);
-    const to = editedBucket(base, preview?.id ?? null, fields);
+    const base = sel.target?.bucket ?? one.bucket;
+    const fields = sel.fields ?? fieldsOf(base);
+    const to = editedBucket(base, sel.at?.id ?? null, fields);
     const same = bucketKey(to) === bucketKey(one.bucket);
     const held = selectedCounts.find(
       (r) => bucketKey(r.bucket) === bucketKey(to) && (r.place?.id ?? linesSource.id) === home,
     );
-    const split = transfer(one.qty, held?.qty ?? 0, crossing);
+    const split = transfer(one.qty, held?.qty ?? 0, sel.crossing);
     // A finish the printing does not come in: only where the printing is known.
     const printing =
-      preview ??
-      (draftTarget ? (base.printingId ? draftTarget.card : null) : one.bucket.printingId === selectedCard?.id ? selectedCard : null);
+      sel.at ??
+      (sel.target ? (base.printingId ? sel.target.card : null) : one.bucket.printingId === selectedCard?.id ? selectedCard : null);
     const finishes = (printing?.data.finishes as string[] | undefined) ?? ANY_FINISHES;
     const badFinish = !!printing && fields.finish !== "" && !finishes.includes(fields.finish);
     return { one, home, fields, to, same, held, split, printing, finishes, badFinish };
   })();
-  const staged = !!preview || !!draftFields || !!draftTarget || crossing !== undefined;
+  const staged = isStaged(sel);
   /**
    * Set: the staged edit committed — the number crossing moved from the
    * count to the bucket it would become, or back out of one held already.
@@ -608,10 +586,7 @@ export default function App() {
     try {
       if (split.crossing > 0) await moveBucket(home, one.bucket, to, split.crossing);
       else if (split.crossing < 0) await moveBucket(home, to, one.bucket, -split.crossing);
-      if (split.left === 0) {
-        selectCard(preview ?? selectedCard!);
-        setSelectedLines({ ...selectedLines, bucket: to });
-      } else resetPreview();
+      dispatch(split.left === 0 ? { type: "moved", card: sel.at ?? sel.target?.card ?? selectedCard!, bucket: to } : { type: "reset" });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -629,20 +604,7 @@ export default function App() {
     return null;
   };
   /** Stage another count as the target: its printing, binding, finish and attributes, the split kept. */
-  const targetTile = (bucket: Bucket, card: Card) => {
-    setDraftTarget({ bucket, card });
-    setPreview(null);
-    setDraftFields(null);
-    setCarouselReset((k) => k + 1);
-  };
-  /** Reset: everything staged dropped, the carousel back to the tile's printing. */
-  const resetPreview = () => {
-    setPreview(null);
-    setDraftFields(null);
-    setDraftTarget(null);
-    setCrossing(undefined);
-    setCarouselReset((k) => k + 1);
-  };
+  const targetTile = (bucket: Bucket, card: Card) => dispatch({ type: "target", bucket, card });
   /**
    * What a deck's missing slot can be filled from: sum collections and
    * places, but not a deck's own zones — a deck is found through the sum
@@ -1255,7 +1217,7 @@ export default function App() {
             entries={entries}
             activeCollection={activeCollection}
             selectedCardId={selectedCard?.id ?? null}
-            onSelectCard={setSelectedCard}
+            onSelectCard={selectFromPool}
             onHoverCard={hoverCard}
             refreshKey={refreshKey}
             onChangeQuantity={async (entry, quantity) => {
@@ -1422,13 +1384,13 @@ export default function App() {
             onExport={setExportState}
             target={labTargeting ?? undefined}
             refreshKey={targetVersion}
-            onSelectLines={(source, oracleId, missing, bucket) =>
-              setSelectedLines({ sourceId: source.id, oracleId, missing, bucket })
+            onSelectLines={(source, oracleId, missing, count) =>
+              dispatch({ type: "lines", lines: { sourceId: source.id, oracleId, missing, ...count } })
             }
             // Outlined only while one of its counts is selected: All Magic's tile beside
             // it may show the same printing (bug 012).
             selectedId={linesSource ? (selectedCard?.id ?? null) : null}
-            selectedSource={selectedLines?.sourceId ?? null}
+            selectedCount={selectedLines}
             onSelect={selectCard}
             onHoverCard={hoverCard}
             onRebucket={moveBucket}
@@ -1621,10 +1583,10 @@ export default function App() {
         activeCollection={activeCollection}
         collectionQuantities={collectionQuantities}
         onAdjustTarget={adjustTarget}
-        fixed={selectedFixed}
-        // Staged on the selected tile: shown, with Set and Reset, only while the
-        // panel shows that card — a hovered one is read-only (bug 014).
-        staged={showingSelected ? (preview ?? draftTarget?.card ?? null) : null}
+        fixed={sel.fixed}
+        // The carousel's place is App's: the selection's, so a hover away and back
+        // loses nothing (bug 014); a hovered card's own while it is shown.
+        at={(showingSelected ? carouselAt(sel) : hoverAt)?.id ?? null}
         countEditor={(() => {
           // Only while the panel shows the selected tile's card: a hovered one is read-only.
           if (!linesSource || !showingSelected) return null;
@@ -1645,28 +1607,29 @@ export default function App() {
             overlay: staged ? (
               <CountOverlay
                 transfer={e && !e.same && !members && e.one.qty + (e.held?.qty ?? 0) > 1 ? e.split : undefined}
-                onCross={setCrossing}
+                onCross={(crossing) => dispatch({ type: "cross", crossing })}
                 set={set}
                 onSet={setStaged}
-                onReset={resetPreview}
+                onReset={() => dispatch({ type: "reset" })}
               />
             ) : null,
             fields:
               e && !members ? (
-                <CountFieldsRow fields={e.fields} finishes={e.finishes} onChange={setDraftFields} />
+                <CountFieldsRow fields={e.fields} finishes={e.finishes} onChange={(fields) => dispatch({ type: "fields", fields })} />
               ) : null,
           };
         })()}
-        resetKey={carouselReset}
         search={viewSearch}
         onChoosePrinting={(printing) => {
-          // On an asset's tile the carousel stages the printing: drawn in it, nothing
-          // stored until Set (docs/inventory/buckets.md → *Managing printings
-          // and binding*).
-          if (lab && linesSource) {
-            setPreview(printing.id === (draftTarget?.card ?? selectedCard)?.id ? null : printing);
+          // A hovered card is browsed, not chosen: read-only.
+          if (!showingSelected) {
+            setHoverAt(printing);
             return;
           }
+          dispatch({ type: "choose", printing });
+          // On an asset's tile the carousel stages the printing: nothing stored
+          // until Set (docs/inventory/buckets.md → *Managing printings and binding*).
+          if (lab && linesSource) return;
           setActivePrintings((prev) => ({ ...prev, [printing.oracleId]: printing }));
           // On an All Magic tile — no asset's buckets selected — the choice is
           // All Magic's suggestion: stored, and drawn by every view's free

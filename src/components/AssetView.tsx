@@ -32,7 +32,7 @@ import {
 import { QueryError } from "../lib/collections";
 import { countActiveFilters, splitSearch, toScryfallQuery, withinQuery, type CardFilter } from "../lib/filters";
 import { SearchKeeper, type KeepSearch } from "./SearchKeeper";
-import { retained, useRetained } from "../lib/panelState";
+import { useRetained } from "../lib/panelState";
 import { availableSorts, comparator, DEFAULT_SORT, direction, type SortKey } from "../lib/sort";
 import { CardFilters } from "./CardFilters";
 import type { Behind } from "./PoolPanel";
@@ -437,14 +437,18 @@ export function AssetView({
   search,
   checklists = [],
   onSetChecks,
-  selectedSource = null,
+  selectedCount = null,
   onRebucket,
   onSearched,
   targetRefusal,
   onTargetTile,
 }: {
-  /** Whose counts the selection is: a tile is outlined only in that source's section. */
-  selectedSource?: string | null;
+  /**
+   * Whose counts the selection is, and which: a tile is outlined only in that
+   * source's section, and only for its one count in its place — counts of one
+   * printing differ by what no printing carries (bug 015).
+   */
+  selectedCount?: { sourceId: string; bucket?: Bucket; homeId?: string } | null;
   /** n of one bucket to another, in an asset: the pin. Absent, no pin. */
   onRebucket?: (assetId: string, from: Bucket, to: Bucket, n: number) => Promise<void>;
   /** The search as it changes, for the carousel to mark what matches. */
@@ -493,8 +497,8 @@ export function AssetView({
     source: { id: string; type: AssetType },
     oracleId: string,
     missing: boolean,
-    /** The tile's one count, where it is one: what the carousel's Set changes. */
-    bucket?: Bucket,
+    /** The tile's one count and its place, where it is one: what the carousel edits. */
+    count?: { bucket: Bucket; homeId: string },
   ) => void;
   /** All Magic drawn behind the asset, dimmed: a place, checklist or pool. */
   behindShown?: boolean;
@@ -545,6 +549,9 @@ export function AssetView({
   // A refresh is not a reopen (bug 006): reset only when the asset changes;
   // an edit reads it again and swaps the new in over the old, keeping the
   // scroll and *Show more* where they were.
+  // All Magic drawn behind: the pool panel draws the wall, this view only its own tiles.
+  const canBehind = behindable(node.type);
+  const behindNow = canBehind && behindShown && !!renderBehind;
   const opened = useRef<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -556,6 +563,10 @@ export function AssetView({
       setLost(false);
       setShown({});
     }
+    // Hidden behind All Magic, the view runs no search: the search is shared
+    // with the pool panel drawing, and a request a keystroke for a view not
+    // seen is the Scryfall rule broken. Back alone, it runs once, as it is.
+    if (behindNow) return;
     (async (): Promise<Section[]> => {
       const lab = { select, execute };
       const store = await cardStore();
@@ -636,7 +647,7 @@ export function AssetView({
     };
     // The path as text: a reloaded tree hands over new arrays for the same path.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, node.type, node.path.join("/"), version, refreshKey, query]);
+  }, [node.id, node.type, node.path.join("/"), version, refreshKey, query, behindNow]);
 
   // In front of All Magic: the asset's tiles at each grain, unsearched — the
   // search goes to Scryfall, and a tile shows where its card turns up.
@@ -848,7 +859,12 @@ export function AssetView({
   const drawTile = (t: Tile, s: Section) => {
     const h = home(t, s);
     // The tile keeps its printing while the carousel previews: only Set changes it.
-    const picked = selectedId === t.card.id && (!selectedSource || s.source?.id === selectedSource);
+    const picked =
+      selectedId === t.card.id &&
+      (!selectedCount ||
+        (s.source?.id === selectedCount.sourceId &&
+          (!selectedCount.bucket ||
+            (!!h && h.id === selectedCount.homeId && bucketKey(h.b) === bucketKey(selectedCount.bucket)))));
     const bound = !!h?.b.printingId;
     return (
     <div
@@ -864,7 +880,7 @@ export function AssetView({
         .join(" ")}
       onClick={() => {
         onSelect(t.card);
-        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", h?.b);
+        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", h ? { bucket: h.b, homeId: h.id } : undefined);
       }}
       onContextMenu={(e) => {
         if (!h || !targetRefusal) return;
@@ -895,7 +911,11 @@ export function AssetView({
           title={bound ? "Bound to its printing: click to free it" : "Free, any printing: click to bind it to the one shown"}
           onClick={(e) => {
             e.stopPropagation();
-            void rebucket(h, rebound(h.b, t.card.id), t.count);
+            const to = rebound(h.b, t.card.id);
+            // The selected count, re-keyed: the card panel's editor follows it.
+            void rebucket(h, to, t.count).then(
+              (ok) => ok && picked && s.source && onSelectLines?.(s.source, t.oracleId, t.state === "missing", { bucket: to, homeId: h.id }),
+            );
           }}
         >
           📌
@@ -941,16 +961,6 @@ export function AssetView({
     members: node.type === "list pool",
     tiles: [],
   };
-  const canBehind = behindable(node.type);
-  const behindNow = canBehind && behindShown && !!renderBehind;
-  // All Magic behind sets the sort while it is drawn: back alone, take it up.
-  useEffect(() => {
-    if (behindNow) return;
-    const slot = retained(stateKey);
-    if (typeof slot.sort === "string") setSort(slot.sort as SortKey);
-    if (typeof slot.sortFlipped === "boolean") setSortFlipped(slot.sortFlipped);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [behindNow]);
 
   const header = (
     <div className="toolbar">
@@ -1083,6 +1093,33 @@ export function AssetView({
     </div>
   );
 
+  // A tile's right-click menu, in either layout: alone, or All Magic behind (bug 015).
+  const tileMenuEl =
+    tileMenu && targetRefusal
+      ? (() => {
+          const why = targetRefusal(tileMenu.bucket, tileMenu.homeId);
+          return (
+            <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
+              <span
+                className={why ? "hint-wrap" : undefined}
+                title={why ?? "The selected count's copies go here: choose how many, then Set"}
+              >
+                <button
+                  role="menuitem"
+                  disabled={!!why}
+                  onClick={() => {
+                    onTargetTile?.(tileMenu.bucket, tileMenu.card, tileMenu.homeId);
+                    setTileMenu(null);
+                  }}
+                >
+                  Set as carousel target
+                </button>
+              </span>
+            </ContextMenu>
+          );
+        })()
+      : null;
+
   if (behindNow && front)
     return (
       <div className="pool asset-view">
@@ -1121,6 +1158,7 @@ export function AssetView({
             },
           }),
         })}
+        {tileMenuEl}
       </div>
     );
 
@@ -1370,25 +1408,7 @@ export function AssetView({
           );
         })}
       </div>
-      {tileMenu && targetRefusal && (() => {
-        const why = targetRefusal(tileMenu.bucket, tileMenu.homeId);
-        return (
-          <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
-            <span className={why ? "hint-wrap" : undefined} title={why ?? "The selected count's copies go here: choose how many, then Set"}>
-              <button
-                role="menuitem"
-                disabled={!!why}
-                onClick={() => {
-                  onTargetTile?.(tileMenu.bucket, tileMenu.card, tileMenu.homeId);
-                  setTileMenu(null);
-                }}
-              >
-                Set as carousel target
-              </button>
-            </span>
-          </ContextMenu>
-        );
-      })()}
+      {tileMenuEl}
     </div>
   );
 }

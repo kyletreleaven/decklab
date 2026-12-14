@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { forgetPanel, retain, retained } from "./panelState";
+import { forgetPanel, retain, retained, subscribe } from "./panelState";
 
 describe("panel state", () => {
   beforeEach(() => {
@@ -34,6 +34,23 @@ describe("panel state", () => {
     retain("a", { sort: "value" });
     forgetPanel("a");
     expect(retained("a")).toEqual({});
+  });
+
+  it("tells every reader of a panel of a write, and only that panel's", () => {
+    // An asset's view and the pool panel behind it read one search: a write
+    // by either must reach the other while both are mounted (bug 013).
+    let a = 0;
+    let b = 0;
+    const offA = subscribe("a", () => a++);
+    const offB = subscribe("b", () => b++);
+    retain("a", { filter: { query: "bolt" } });
+    expect([a, b]).toEqual([1, 0]);
+    forgetPanel("a");
+    expect(a).toBe(2);
+    offA();
+    retain("a", { sort: "name" });
+    expect(a).toBe(2);
+    offB();
   });
 
   it("hands back a snapshot that later writes do not mutate", () => {

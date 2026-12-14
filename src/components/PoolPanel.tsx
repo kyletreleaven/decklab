@@ -333,7 +333,9 @@ export function PoolPanel({
     "narrowToLit",
     !manage,
   );
-  const [sort, setSort] = useRetained<SortKey>(stateKey, "sort", DEFAULT_SORT);
+  // The sort chosen, shared with the asset's own view: one this stream cannot
+  // do is drawn as the default, and kept for the view that can.
+  const [chosenSort, setSort] = useRetained<SortKey>(stateKey, "sort", DEFAULT_SORT);
   /** Inverts the sort's useful default rather than forcing ascending. */
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const [layout, setLayout] = useRetained<"wall" | "list">(stateKey, "layout", "wall");
@@ -374,7 +376,13 @@ export function PoolPanel({
    */
   const cached = useRef(retained(stateKey) as Partial<PoolResults>);
 
-  const [rows, setRows] = useState<Row[]>(() => cached.current.rows ?? []);
+  // Rows with the grain they were fetched at, one value: a switch of grain
+  // draws the old rows until the new land, and must know what they are (bug 016).
+  const [fetched, setFetched] = useState<{ rows: Row[]; grain: Grain }>(() => ({
+    rows: cached.current.rows ?? [],
+    grain: (retained(stateKey).grain as Grain | undefined) ?? "cards",
+  }));
+  const rows = fetched.rows;
   const [shown, setShown] = useState(() => cached.current.shown ?? PAGE);
   const [total, setTotal] = useState(() => cached.current.total ?? 0);
   const [exhausted, setExhausted] = useState(() => cached.current.exhausted ?? false);
@@ -451,6 +459,17 @@ export function PoolPanel({
   const drawn: "universe" | "collection" =
     canNarrow && narrowToLit ? "collection" : source.kind;
 
+  /**
+   * Which sorts are offerable, and the one drawn.
+   *
+   * Keyed on whether a Scryfall stream is involved, not on which source is
+   * "selected": the constraint is that every stream in the answer must be able
+   * to produce the ordering. A sort chosen that it cannot is drawn as the
+   * default, never overwritten: it is shared, and another view may do it.
+   */
+  const sorts = useMemo(() => availableSorts(drawn === "universe"), [drawn]);
+  const sort = sorts.some((s) => s.key === chosenSort) ? chosenSort : DEFAULT_SORT;
+
   /** The collection to read locally, when that is what is drawn. */
   const localSourceId =
     drawn === "collection"
@@ -493,20 +512,8 @@ export function PoolPanel({
     refreshKey,
   });
 
-  /**
-   * Which sorts are offerable, and the current one's remote spelling.
-   *
-   * Keyed on whether a Scryfall stream is involved, not on which source is
-   * "selected": the constraint is that every stream in the answer must be able
-   * to produce the ordering.
-   */
-  const sorts = useMemo(() => availableSorts(drawn === "universe"), [drawn]);
+  // The current sort's remote spelling.
   const scryfallSort = remoteSort(sort, sortFlipped);
-
-  // Turning outside cards back on can strand a sort the universe cannot do.
-  useEffect(() => {
-    if (!sorts.some((s) => s.key === sort)) setSort(DEFAULT_SORT);
-  }, [sorts, sort]);
 
   /**
    * Results restored from the slot are already the answer to this question, so
@@ -583,7 +590,7 @@ export function PoolPanel({
         const first = await take(stream, want);
         if (requestId.current !== id) return;
 
-        setRows(first);
+        setFetched({ rows: first, grain });
         setExhausted(first.length < want);
         setTotal(known ?? first.length);
       } catch (err) {
@@ -594,7 +601,7 @@ export function PoolPanel({
         // previous results on screen rather than blanking the grid — which
         // would be indistinguishable from "nothing matched".
         if (!(err instanceof QueryError)) {
-          setRows([]);
+          setFetched({ rows: [], grain });
           setTotal(0);
           setExhausted(true);
         }
@@ -625,13 +632,15 @@ export function PoolPanel({
    */
   const visible = useMemo(
     () =>
-      rows.slice(0, shown).map((row) =>
+      // Rows of printings drawn at Cards until the refetch lands: a card each,
+      // its first printing, never a printing a tile (bug 016).
+      (grain === "cards" && fetched.grain === "printings" ? firstOfEachCard(rows) : rows).slice(0, shown).map((row) =>
         // At printing grain a row *is* a printing: nothing to substitute.
         row.kind === "card" && grain === "cards" && activePrintings[row.card.oracleId]
           ? { ...row, card: activePrintings[row.card.oracleId] }
           : row,
       ),
-    [rows, shown, activePrintings, grain],
+    [fetched, shown, activePrintings, grain],
   );
   const hasMore = shown < rows.length || !exhausted;
 
@@ -808,7 +817,7 @@ export function PoolPanel({
     setLoading(true);
     try {
       const more = await take(stream, PAGE);
-      setRows((prev) => [...prev, ...more]);
+      setFetched((prev) => ({ ...prev, rows: [...prev.rows, ...more] }));
       if (more.length < PAGE) setExhausted(true);
     } catch (err) {
       if (isSuperseded(err)) return;
@@ -1450,4 +1459,10 @@ export interface Behind {
      */
     cards: Card[];
   };
+}
+
+/** The first row of each card, in order: printings' rows drawn a card each. */
+function firstOfEachCard(rows: Row[]): Row[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => !seen.has(row.card.oracleId) && !!seen.add(row.card.oracleId));
 }

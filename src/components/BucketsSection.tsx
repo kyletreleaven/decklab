@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { PreviewPrinting } from "./CardDetail";
+import { ANY_FINISHES } from "./CountEditor";
 import {
   bucketKey,
   bucketsOf,
@@ -15,9 +16,6 @@ import { printingLabel } from "../lib/printings";
 import * as scryfall from "../lib/scryfall";
 import type { Card } from "../lib/types";
 import { activeFor, BucketButtons, editsItself, selfTarget, type LabTarget } from "./AssetView";
-
-/** Finishes to offer when the printing is not known. */
-const ANY_FINISHES = ["nonfoil", "foil", "etched"];
 
 type Row = { bucket: Bucket; qty: number; place?: Place };
 

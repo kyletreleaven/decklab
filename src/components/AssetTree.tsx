@@ -1,5 +1,6 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { ContextMenu } from "./ContextMenu";
 import { CREATABLE, TARGETABLE, type AssetNode, type Creatable } from "../lib/assets";
 import { isA, type AssetType } from "../lib/ontology";
 import { formatPath } from "../lib/paths";
@@ -147,7 +148,6 @@ export function AssetTree({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState<AssetNode | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const spring = useRef<{ id: string; timer: number } | null>(null);
 
   const toggle = (id: string) =>
@@ -157,36 +157,8 @@ export function AssetTree({
       return next;
     });
 
-  // A menu stays on screen: one that would run off the bottom opens upward
-  // from the click instead, one off the right edge opens to its left.
-  useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!menu || !el) return;
-    const gap = 4;
-    const { width, height } = el.getBoundingClientRect();
-    const fitsBelow = menu.y + height <= window.innerHeight - gap;
-    const fitsRight = menu.x + width <= window.innerWidth - gap;
-    el.style.top = `${Math.max(gap, fitsBelow ? menu.y : menu.y - height)}px`;
-    el.style.left = `${Math.max(gap, fitsRight ? menu.x : menu.x - width)}px`;
-  }, [menu]);
-
-  // A menu closes on a click elsewhere, Escape, or the window losing focus.
-  useEffect(() => {
-    if (!menu) return;
-    const away = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenu(null);
-    };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
-    const blur = () => setMenu(null);
-    window.addEventListener("mousedown", away);
-    window.addEventListener("keydown", key);
-    window.addEventListener("blur", blur);
-    return () => {
-      window.removeEventListener("mousedown", away);
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("blur", blur);
-    };
-  }, [menu]);
+  // Kept on screen and closed by a click elsewhere, Escape or blur: `ContextMenu`.
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   /** After an asset is made under `parent`: show it, and open its name. */
   const created = (parent: AssetNode | null, id: string | null) => {
@@ -409,12 +381,7 @@ export function AssetTree({
       {nodes.length === 0 && <div className="nav-empty">No assets yet.</div>}
       <div role="tree">{rows(nodes, 0)}</div>
       {menu && (
-        <div
-          ref={menuRef}
-          className="context-menu"
-          style={{ left: menu.x, top: menu.y }}
-          role="menu"
-        >
+        <ContextMenu x={menu.x} y={menu.y} onClose={closeMenu}>
           {rebasing && (menu.universe || (menu.node && (isA(menu.node.type, "collection") || isA(menu.node.type, "pool")))) && (() => {
             const node = menu.universe ? null : menu.node;
             const why = rebasing.refusal(node);
@@ -539,7 +506,7 @@ export function AssetTree({
               </button>
             </>
           )}
-        </div>
+        </ContextMenu>
       )}
     </>
   );

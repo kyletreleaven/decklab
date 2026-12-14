@@ -58,8 +58,7 @@ export function CardDetail({
   lab,
   fixed = false,
   countEditor = null,
-  staged = null,
-  resetKey = 0,
+  at = null,
   search = "",
 }: {
   /**
@@ -76,13 +75,11 @@ export function CardDetail({
    */
   countEditor?: { overlay: ReactNode; fields: ReactNode } | null;
   /**
-   * The printing staged on the selected tile, while the panel shows that
-   * tile's card: the carousel opens on it, so a hover away and back loses
-   * nothing (bug 014).
+   * Where the carousel is: a printing of `card`, null its own. The app's to
+   * say — the selection's, staged edit and all — so nothing here drifts from
+   * it (bug 014); turning it reports `onChoosePrinting`, and the app moves it.
    */
-  staged?: Card | null;
-  /** Bumped by Reset: back to the card's own printing. */
-  resetKey?: number;
+  at?: string | null;
   /** The view's search: printings it matches are marked, and can be the only ones. */
   search?: string;
   card: Card | null;
@@ -135,7 +132,7 @@ export function CardDetail({
   lab?: ReactNode;
 }) {
   const [printings, setPrintings] = useState<Card[]>([]);
-  const [printingId, setPrintingId] = useState<string | null>(null);
+  const printingId = at ?? card?.id ?? null;
   /**
    * A printing highlighted in the picker menu, shown in place of the chosen one
    * until the menu closes — the app's hover rule (`shown = hovered ?? selected`)
@@ -220,27 +217,6 @@ export function CardDetail({
   }, [oracleId, refreshKey]);
 
   /**
-   * The panel always shows the printing it was handed. Hovering or clicking a
-   * tile is an unambiguous request for *that* printing, so nothing is restored
-   * from a previous choice — pointing at a card and seeing a different one is
-   * more confusing than losing a carousel selection.
-   *
-   * A choice made in the carousel still persists while you stay on the card:
-   * this only fires when a different card arrives.
-   */
-  useEffect(() => {
-    setPrintingId(staged && card && staged.oracleId === card.oracleId ? staged.id : (card?.id ?? null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card?.id]);
-
-  // Reset: to what is staged, if anything — a target chosen — else the
-  // tile's own printing.
-  useEffect(() => {
-    if (resetKey) setPrintingId(staged && card && staged.oracleId === card.oracleId ? staged.id : (card?.id ?? null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey]);
-
-  /**
    * The printings the view's search matches, of those the carousel has —
    * decided locally (docs/principles.md → *Decide locally first*), and asked
    * of Scryfall once, per card and search, only where the local compiler
@@ -280,10 +256,9 @@ export function CardDetail({
 
   const choosePrinting = useCallback(
     (printing: Card) => {
-      setPrintingId(printing.id);
-      // Tell the rest of the app, so an oracle-grain tile showing this card
-      // switches to the printing you just picked. Without it the pool keeps
-      // rendering whatever `unique=cards` happened to return.
+      // The app moves the carousel, and an oracle-grain tile showing this card
+      // switches to the printing picked: without it the pool keeps rendering
+      // whatever `unique=cards` happened to return.
       onChoosePrinting?.(printing);
     },
     [onChoosePrinting],
