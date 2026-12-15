@@ -955,7 +955,7 @@ export function AssetView({
             .join(" ")}
           title={
             (pin.bound ? "Bound to its printing: click to free" : "Free, any printing: click to bind to the one shown") +
-            (pin.counts.length > 1 ? ` all  counts` : " it")
+            (pin.counts.length > 1 ? ` all ${pin.counts.length} counts` : " it")
           }
           onClick={async (e) => {
             e.stopPropagation();

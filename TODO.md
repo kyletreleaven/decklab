@@ -958,16 +958,15 @@ Small, known, and cheap to fix — listed so they don't get rediscovered.
   opted into per file with `// @vitest-environment jsdom`; the first is
   `ContextMenu.test.tsx`). Every UI bug this far was in drawing or UI state,
   which nothing tested:
-  1. **A harness** for `AssetView` and `PoolPanel`: `lib/db` mocked to an
-     in-memory lab (`node:sqlite` and the migrations, as `assets.test.ts`
-     does) seeded from a small v5 fixture; `scheduledFetch` mocked to throw,
-     so a component test can never send a request, and what it needs from
-     Scryfall comes from a fake.
+  1. **A harness for `PoolPanel`**, as `AssetView.test.tsx` is for the asset
+     view (built: in-memory lab and card store from a v5 fixture, a
+     request refused, the selection held as App holds it; regressions for
+     bugs 017 and 018, each checked failing on the old code).
   2. **Regression tests for bugs 012, 015, 016**, failing on the old code
      where possible: with *Show beside*, All Magic's tile is the one
-     selected; only the selected count is outlined, and the right-click menu
-     is drawn in both layouts; Printings → Cards never draws a printing
-     twice. They stand in for the in-app repros those bugs await. (014 is
+     selected; the right-click menu is drawn in both layouts; Printings →
+     Cards never draws a printing twice (All Magic's side: the asset's is
+     in the grain test). They stand in for the in-app repros those bugs await. (014 is
      covered by `selection.test.ts`.)
   3. From then on, a UI change comes with its test.
 - ⬜ **One owner per piece of state, enforced where it can be.** Bugs 012–016
@@ -1020,13 +1019,6 @@ Small, known, and cheap to fix — listed so they don't get rediscovered.
   (`reorderPiles` exists in the data layer, unused).
 - ⬜ **Moxfield JSON needs the Python script.** An in-app "Open file → .json" path
   would remove that step; the conversion logic would need porting to TypeScript.
-- ⬜ **No component tests.** Bugs that live in React wiring can only be proven by
-  extracting a pure function and testing that: `bugs/001` tested
-  `fetchSignature` because nothing could test the rendered grid, and
-  `bugs/002`'s proof is "none yet" for the same reason. The `bump()` trap is
-  exactly this kind of bug. Vitest is already in place; adding
-  `@testing-library/react` with jsdom, and a stub for the `db.ts` layer, would
-  let a test press `+` and check the grid. Start with the repros in `bugs/`.
 - ⬜ **The SQL layer is mostly untested.** Only the query compiler's output runs
   against a real database (`npm run test:sql`). `collections.ts` and
   `decks.ts` are not covered.
