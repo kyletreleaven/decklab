@@ -11,9 +11,11 @@ A **bucket** is:
 - **finish**: first-class, a value or `absent`. It can be known when the
   printing is not: *a foil Sol Ring, printing unknown*.
 - **user attributes**: key-value pairs, sparse, `absent` when not given
-- **a suggested printing**: a value or `absent`, never beside a printing.
-  How the copies are drawn, and the one attribute that **never matches**:
-  every order and comparison below ignores it. See *Suggested printings*.
+- **a suggested printing**: a value or `absent`, never beside a printing,
+  and **only in a goal** — a checklist, decklist or pool; a collection's
+  bucket has none. How the copies asked for are drawn, and the one
+  attribute that **never matches**: every order and comparison below
+  ignores it. See *Suggested printings*.
 
 A bucket is a **value**, a description, not a stored thing of its own. The
 same bucket can appear in many locations.
@@ -117,33 +119,44 @@ both.
 
 ### Suggested printings
 
-A bucket can carry a **suggested printing**: how its copies are drawn, and
-nothing more. It is part of the bucket, so two buckets can differ only in
-it, but it never matches: residuals and populations, containment, what
-satisfies a goal all read a bucket *without* its suggestion, its
-**match**. So a printing on a line is one of two things:
+A goal's bucket can carry a **suggested printing**: how the copies it asks
+for are drawn, and nothing more. It is part of the bucket, so two buckets
+can differ only in it, but it never matches: residuals and populations,
+containment, what satisfies a goal all read a bucket *without* its
+suggestion, its **match**. So a printing on a line is one of two things:
 
-| | in a pattern | in a location |
+| | in a goal | in a collection |
 | --- | --- | --- |
 | **the bucket's printing** | binding: only it will do | recorded: known to be it |
-| **a suggestion** | any printing will do, drawn as this | printing not recorded, drawn as this: a guess |
+| **a suggestion** | any printing will do, preferably drawn as this | — none |
 
-Three states per line, then: printing absent, suggested, or the bucket's.
-Most decklists name a printing on every line, and most of those printings
-are arbitrary (whatever the deckbuilding site chose). An app's collection
-export often does the same. As suggestions they keep the familiar art and
-leave the counts honest: *2 × Sol Ring, printing not recorded*, drawn as
-the C21.
+**Only goals suggest.** In a goal a free line is a *pattern*, and a
+suggestion is a preference: mixed ones are coherent — *4 Bolt, any
+printing, two drawn as M10 and two as 2X2* — since nothing is claimed
+about copies. In a collection a free line is a *record*, copies whose
+printing nobody wrote down, and a suggestion there could only be a guess
+about them or decoration: if you know which printing they are, bind them;
+if not, any art is made up, and two guesses about indistinguishable copies
+say nothing. So a collection's free line is drawn by the layers below
+(*Managing printings and binding*), All Magic's last.
+
+Three states per goal line, then: printing absent, suggested, or the
+bucket's; two per collection line. Most decklists name a printing on every
+line, and most of those printings are arbitrary (whatever the deckbuilding
+site chose): as suggestions they keep the familiar art and leave the goal
+honest. A collection import naming printings it cannot vouch for is an
+*unverified binding* — where the record came from, not how to draw it —
+and is modelled as such if it is ever needed, never as a suggestion.
 
 - **A column of its own**, `shown_id`, in the key with the rest of the
   bucket, so the key is still the bucket. `printing_id` keeps one
   meaning, the bucket's printing, and SQL that does the algebra simply
   never reads `shown_id`. A line sets one or the other, never both
   (a `CHECK`).
-- **Several per match where there are copies to draw.** Ten Islands can
-  be five lines of 2, five arts. What a goal asks is summed by match, so
-  those five ask for 10 Islands, any art. A pool has no copies to split:
-  at most one suggestion per match.
+- **Several per match where there are copies to draw.** A decklist's ten
+  Islands can be five lines of 2, five arts. What a goal asks is summed by
+  match, so those five ask for 10 Islands, any art. A pool has no copies
+  to split: at most one suggestion per match.
 - **The stepper picks a row**: `+` adds to the row being drawn, or to the
   one without a suggestion. The same question as a card's printings at
   printing grain (bug 002).
@@ -158,6 +171,13 @@ the C21.
 - **Import reads it that way**, unless the import's *Force printings* box
   is checked, which makes every printing given the bucket's. The box is an
   import choice and is not stored.
+- **Into a collection, a suggested printing has nowhere to go.** Which
+  way it reads there — bound, or dropped to *printing not recorded* — is
+  **not yet decided**, and is the *Import stops fabricating printings*
+  question in `TODO.md`. Never stored as a suggestion.
+- **Suggestions already in collections** — left by the pin's old bound to
+  free — are dropped on migration: the line is drawn by the layers below,
+  and lines of one match that differed only in suggestion merge.
 
 **In text**, a `!` or `?` straight after the printing says how to read it,
 overriding the default; a finish, `*F*` or `*E*`, comes after that:
@@ -190,8 +210,8 @@ A pattern is the simplest filter: attribute equalities joined by *and*, with
 ### Rendering an `absent` printing or finish
 
 The printing drawn is a display choice, never stored, and **not decided**.
-A suggested printing (above) *is* stored, on the line, and comes first,
-for any asset. Factors that could go into it:
+A suggested printing (above) *is* stored, on a goal's line, and comes
+first. Factors that could go into it:
 
 - a printing the bucket's goal names (a refined decklist)
 - the most common known printing of this card in the same collection
@@ -240,47 +260,45 @@ a known printing. This is the same question as the *active printing* in
 
 **Built**, all of it below:
 
-- All Magic's suggestions: stored (`all_magic_shown`, and `[all_magic]` in
+- All Magic's display printings: stored (`all_magic_shown`, and `[all_magic]` in
   the library file), set by the carousel on an All Magic tile, the last
   display layer of every view (`allMagicLayer`, `src/lib/standIn.ts`).
 - On an asset's tile: the preview, in the carousel alone, and the pin; **Set** and **Reset** sit
   over the carousel's art while it previews.
-- On All Magic's tile: the pin, inside the hover controls at Cards; the
-  carousel not rotating at Printings.
+- On All Magic's tile: the carousel not rotating at Printings. (Its pin,
+  built, is replaced by *Adding from All Magic*, below: not yet built.)
 - *Matching*, and the marks.
 
 Where the build differs from the first design: a free add carries **no**
 suggestion (below), and *Matching* is a choice in the carousel's existing
-*which printings* row rather than a checkbox of its own. The pin on All
-Magic's tiles is view state, kept while the panel is, not stored. A tile
-of several counts has no Set and no pin: change one from the card panel.
+*which printings* row rather than a checkbox of its own.
 
 Two things about a tile, kept apart:
 
 - **Its display printing**: which printing is drawn. Display only.
 - **Its binding**: whether the bucket *is* a printing — **bound** — or the
-  card, any printing — **free**. A free line may store a **suggested
-  printing**, display only (*Rendering an `absent` printing or finish*).
+  card, any printing — **free**. A goal's free line may store a **suggested
+  printing**, display only (*Suggested printings*); a collection's never does.
 
 **The display printing, resolved in layers**, the first that answers
 winning:
 
 1. a bound line's own printing;
-2. a free line's suggested printing — a decklist's, say;
+2. a goal's free line's suggested printing — a decklist's, say;
 3. selectors, when they exist;
-4. **All Magic's suggested printing** for the card.
+4. **All Magic's display printing** for the card.
 
-All Magic is an asset, a line a card, and its lines carry suggestions like
-any other: that is the per-card fallback every asset reaches last. Left
-unset, it is Scryfall's pick, so Scryfall's stops being a layer of its
-own. Stored as suggestions are — in the lab, in the dump — not in app
-state.
+All Magic has no counts, so nothing to suggest on: what it keeps is a
+**display printing** per card, the fallback every asset reaches last — a
+layer, not a suggestion. Left unset, it is Scryfall's pick, so Scryfall's
+stops being a layer of its own. Stored — in the lab, in the dump — not in
+app state.
 
 **The carousel manages only the display printing**, of the selected tile —
 whose tile it is decides, not the view, so All Magic's tiles behind an
 asset act as All Magic's. It never moves the selection. On an All Magic
-tile at Cards, choosing a printing sets All Magic's suggestion for the
-card, freely. On an All Magic tile at Printings it does not rotate: the
+tile at Cards, choosing a printing sets All Magic's display printing for
+the card, freely. On an All Magic tile at Printings it does not rotate: the
 tile *is* that printing, and there is nothing to choose.
 
 **Which printings it rotates through**: all of the card's, those the
@@ -292,43 +310,85 @@ asked of each by the local compiler. Where it refuses a term, one request
 answers it — `oracleid:<card> (<search>) unique=prints`, per card selected,
 through `scheduledFetch` — and the marks wait for it. All, by default,
 because at Cards the choice sets the card's
-suggestion everywhere, not for this search alone.
+display printing everywhere, not for this search alone.
 
 On an asset's tile the carousel **previews**: it shows the printing chosen, the tile keeping its own, and
-nothing is stored until **Set**, which stores it — a free line's
+nothing is stored until **Set**, which stores it — a goal's free line's
 suggestion, or a bound line's printing, which is a change to the record
 (*these copies are M10*), merging into a line of that printing if there is
-one. **Reset** navigates the carousel back to the tile's printing — what
+one. On a collection's free line there is no suggestion to store: Set
+**binds** it to the printing chosen (*these copies are M10*), the one way
+to say which printing they are. **Reset** navigates the carousel back to the tile's printing — what
 the layers above resolve it to — ending the preview; nothing is stored. Set
 acts on the
 whole line: binding two of four copies is splitting the line, a move of
 its own, later.
 
-**The pin carries binding.** One symbol, two subjects:
+**The pin carries binding**, on an asset's tile:
 
-- **On an asset's tile** it says the line is bound, and toggles it: bound
-  to free keeps the printing as the suggestion; free to bound binds to the
-  printing drawn. A tile of several counts has it wherever they share a
+- It says the line is bound, and toggles it: free
+  to bound binds to the printing drawn. Bound to free, in a goal, keeps the
+  printing as the suggestion; in a collection drops it — *I do not know
+  which printing these are* — and the line is drawn by the layers below. A tile of several counts has it wherever they share a
   binding, and toggles them all — always, at Printings and Full detail,
   where a printing's tile is all bound and a card's free tile all free; at
   Cards only when they agree. Not one transaction: a refusal stops, saying
   how many changed, and a second click finishes.
-- **On All Magic's tile** it says whether `+` adds bound or free, and
-  toggles that for the card; `+` itself is unchanged. Free adds the card
-  with no suggestion: the printing drawn is All Magic's suggestion, the
-  layer the new count would fall back to anyway, so storing it would only
-  split the card's counts by a suggestion nobody chose for the asset.
-
 **Defaults by asset type**: a place binds, since a copy you hold is some
 printing; a checklist or pool is free, since a wishlist means *any Bolt*.
-The pin starts at the destination's default. To keep the wall quiet, **a
-pin marks the exception**: on an asset's tile it is drawn only where a
-line differs from its type's default — a free line in a place, a bound one
-in a checklist — and on All Magic's tile only on hover, beside `+`.
+To keep the wall quiet, **a pin marks the exception**: it is drawn only
+where a line differs from its type's default — a free line in a place, a
+bound one in a checklist — and otherwise on hover.
+
+**A tile is one bucket at its grain; its stepper acts on that bucket.**
+Not built. Its **display bucket** is what the grain keeps of its counts:
+
+| grain | display bucket | `+` adds |
+| --- | --- | --- |
+| Cards | the card, free | the card, unbound |
+| Printings, a printing | that printing, bound, no finish or attributes | that printing, bound |
+| Printings, the free tile | the card, free | the card, unbound |
+| Full detail | the count itself | to it |
+
+- **An asset's tile** acts on its display bucket even when several counts
+  project into it — fifteen copies over five printings drawn as one Cards
+  tile are *the card*. **`−` takes only from that exact bucket** until it
+  holds none, then is absent: a Cards tile removes unbound copies, never a
+  bound one; an M10 tile of NM and LP removes bare M10, and the LP goes at
+  Full detail. (This settles what `−` takes beside a bound and a free
+  count.)
+- **All Magic's tiles are not projections** of an asset's counts: All
+  Magic is a pool and a place at once — as a pool, every card a member, any
+  printing; as a place, every printing held, bound, without end — and its
+  tiles are candidates, drawn at Cards or Printings **only where the
+  destination lacks their bucket** (*Drawing an asset against All Magic*).
+  Where it has it, the asset's tile is drawn instead, and its stepper adds
+  more. So every tile has a `+`, and every add is in place: the new tile
+  takes the slot of the one added from.
+- **The other binding, from the right-click menu**, by grain:
+
+  | grain | menu |
+  | --- | --- |
+  | Cards | nothing: add a printing from Printings, or the card panel's `+` |
+  | Printings | *Add as card* |
+  | Full detail | *Add as card*, *Add as printing* |
+
+  Each adds the **bare** bucket — no finish, no attributes. Where the
+  destination already has it, the item becomes **Select card** / **Select
+  printing**, selecting that bucket's tile, drawn in the same view: the bare
+  one, even where the card has other free counts.
+- **No pin and no mode on All Magic's tile.** Bound or free is which tile
+  you add from. (It had a pin, built: whether `+` added the printing shown
+  or the card. It goes.)
+- **A free add carries no suggestion**, into a goal too: the tile is drawn
+  in All Magic's display printing, the layer the new count falls back to
+  anyway, so storing it would only freeze it and split the card's counts
+  by a suggestion nobody chose for the asset.
+- **By match**: a destination has a bucket when it has its match, a
+  suggestion never counting.
 
 The card panel's `− n +` keep adding the carousel's printing, bound, to
-the target. **Not yet decided:** what `−` takes when the destination holds
-both a bound and a free line of the card.
+the target.
 
 **The carousel as the count's editor** (built). Selecting an
 asset's tile makes the carousel the editor of its count, everything staged
@@ -467,7 +527,7 @@ display printing like any other (*Managing printings and binding*), and
 the candidate is still the card. A third mode, **Matches**, made that
 printing the candidate — one printing a card, chosen by the search, a
 selection rather than a grain — and was built and removed: binding is
-better chosen at add time, by the pin, than by a mode.
+better chosen at add time, by which tile you add from, than by a mode.
 
 ### Drawing an asset against All Magic
 
@@ -493,17 +553,37 @@ changes:
 | Grain | A candidate is | A copy fits it when |
 | --- | --- | --- |
 | **Cards** | a card, no printing | it is that card |
-| **Printings** | a printing | it is recorded at that printing; unrecorded, it leads the card's first |
+| **Printings** | a printing | it is recorded at that printing |
+| **Printings**, with an asset in front | also the card, **any printing**: its own tile | it records no printing |
 
-**Show beside** (built: *Show beside*, with an asset in front): a view control next to the grain
+**Show beside** (built; **to be removed**: a tile is drawn only where the
+destination lacks its bucket, and the asset's tile hosts every add, so a
+candidate beside it has nothing to offer): a view control next to the grain
 toggle, at either grain. On, a candidate is **not** evicted: the asset's
 copies are drawn, then All Magic's candidate after them, dimmed — so you
 can add a different bucket of a card you already have, an M10 Bolt beside
 your unrecorded one. Off, the rule above.
 
-At the Printings grain, an asset's *any printing* line has presence on its
-card's *any printing* row, not on a printing: it takes that row's place,
-and the card's printings stay All Magic's, each still something to add.
+**The any-printing tile.** At Printings, with an asset in front, All Magic
+draws each card a tile of its own besides its printings: the card, any
+printing — the pool side of All Magic, its `+` adding the card free
+(*Adding from All Magic*). An asset's free line has presence there, not on a
+printing: it takes that tile's place, and the card's printings stay All
+Magic's, each still something to add.
+
+- **Where:** at the head of the card's printings, the first of them drawn —
+  fixed once drawn, so paging never moves it. Under a sort other than name
+  a card's printings scatter, and it heads the first.
+- **Only with an asset in front.** Its one job is to add the card free; All
+  Magic alone at Printings has no candidate to evict and draws no such
+  tile, so a card of one printing is not drawn twice.
+- **Drawn when one of the card's printings is.** Whether *the card, any
+  printing* matches a printing's search — `e:m10` — is the some-and-all
+  question in `TODO.md`, and this does not wait on it.
+- **It looks like what it is**: drawn in All Magic's display printing, but
+  marked as any printing, one stand-in style with an asset's free tile.
+- **Dimmed** by the same set difference as every tile, at the card's free
+  bucket.
 
 **The grain is the behind's, not the asset's.** A checklist's lines can
 overlap — at least four Bolts, at least one of them M10 — and so can a list

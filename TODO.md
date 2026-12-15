@@ -420,8 +420,19 @@ What is built is in [`FEATURES.md`](FEATURES.md) → *The lab*.
 checklist*). Local only, no requests.
 - ⬜ **The rest of managing printings** (`buckets.md` → *Managing
       printings and binding*):
-      - What `−` takes when the destination holds both a bound and a free
-        count of the card.
+      - **Collections suggest nothing** (*Suggested printings* → *Only goals
+        suggest*): the pin's bound to free drops the printing in a
+        collection (`rebound`); the carousel's Set on a collection's free
+        count binds it (`editedBucket`); `moveLines` and the lab refuse
+        `shown_id` in a collection; migration drops existing ones, merging
+        lines that differed only by it. Free tiles in a place then never
+        split by suggestion.
+      - **A tile is one bucket at its grain** (*Managing printings and
+        binding*): steppers act on the display bucket, `−` only from that
+        exact bucket; All Magic's tiles only where the destination lacks
+        theirs, with the any-printing tile at Printings behind an asset; the
+        right-click *Add as card* / *Add as printing*, becoming *Select…*
+        when present; the pin on All Magic's tile and *Show beside* removed.
       - **The rest of *Find this card in…*** (built from the card panel and
         an asset tile's right-click): All Magic's tiles' right-click, in
         `PoolPanel`; a button on a goal's lacking tile; more than one at a
