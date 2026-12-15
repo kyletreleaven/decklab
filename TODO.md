@@ -55,7 +55,26 @@ app does, kept out of here so this file stays about what is left.
 
 ## Next up
 
-### Search semantics: *some* and *all* — on deck
+### Collections suggest nothing — on deck
+
+The design is settled (`docs/inventory/buckets.md` → *Suggested printings*
+→ *Only goals suggest*), and only half built: tiles now act on their
+display bucket, while places still hold suggestions. So a place's free
+counts that differ only by suggestion (place1's Bolt: 1 and 3) draw as one
+free tile at Printings with no `−`, since neither is the bare card.
+
+- ⬜ **Stop making them**: `moveLines` and the lab refuse `shown_id` in a
+  collection; the pin's bound to free drops the printing there
+  (`rebound`).
+- ⬜ **Migrate the lab**: drop `shown_id` from every collection's counts,
+  merging those that then match. In `src-tauri/migrations`: close the lab
+  first; dump to a new file before.
+- ⬜ **Decide: Set on a collection's free count.** The design says it
+  *binds* the count to the printing chosen; the alternative is *absent*,
+  binding being the pin's. And whether the pin's bound to free drops the
+  printing in goals too, for one behaviour everywhere.
+
+### Search semantics: *some* and *all* — next
 
 What a local search means for a bucket that leaves a key out
 ([`docs/inventory/buckets.md`](docs/inventory/buckets.md) → *Querying a
@@ -73,6 +92,236 @@ goal's `in:<set>`.
 - ⬜ **`is:unrecorded`**: a copy whose printing went unrecorded, so that
       `s:m10 or (is:unrecorded in:m10)` finds what *might* be from M10
       (`buckets.md` → *The gotcha*).
+
+### The asset tree, in the lab ⭐⭐⭐ — next
+
+Campaign 2's UI, built in the lab first, on the new model's tables
+(`lab/1000_assets.sql`) and before the production rebuild. The model has
+many kinds of entity (binders, decks, goals, pools, moves, plans), and a
+flat sidebar of decks and collections cannot hold them; one tree of assets
+does ([`docs/inventory/asset-tree.md`](docs/inventory/asset-tree.md) → *The asset tree*). The
+lab's sidebar is that tree; Decks and Collections are not shown there.
+
+What is built is in [`FEATURES.md`](FEATURES.md) → *The lab*.
+
+**Next: a collection checks a checklist** (journey E step 4; design in
+[`docs/inventory/goals.md`](docs/inventory/goals.md) → *A collection checks a
+checklist*). Local only, no requests.
+- ⬜ **The rest of managing printings** (`buckets.md` → *Managing
+      printings and binding*):
+      - **The rest of *Find this card in…*** (built from the card panel and
+        an asset tile's right-click): All Magic's tiles' right-click, in
+        `PoolPanel` — with *Find* and, at Printings, *Add as card*, the one
+        way to add a card free with no asset in front (*A tile is one bucket
+        at its grain*); a button on a goal's lacking tile; more than one at
+        a time.
+- ⬜ **Deleting what is referred to breaks it** (`asset-tree.md` →
+      *Deleting what is referred to*): `deleteAsset` turns pinned `base`,
+      `checks`, `list`, `shows` and `of` references to the deleted asset
+      into by-name ones at its old path, and still refuses for zones. A
+      broken by-name `base` already shows broken; `checks` and *Builds*
+      need *(no longer exists)* for a by-name one too, and a deck's view
+      its `lost` state.
+- ⬜ **The rest of `checks`** (built: the reference, *Checks*, progress,
+      *Show goal* in sections, with All Magic behind or not):
+      - A lacking card's `+` behind a sum or filtered sum: waits on a sum
+        receiving a copy (*a sum on either side of a move*). A place has it.
+      - Printing grain, for a checklist pinning printings: the matching in
+        *Checking a deck against its decklist*.
+      - A deck checking a checklist of its own, beside its decklist: the
+        view draws a deck as its decklist, so *Checks* is not offered yet.
+- ⬜ **Fill a slot, for any collection checking a checklist**: *from* a
+      chosen collection, never one counting toward the one filled; *into*
+      a place where the copy would count, chosen for a sum, fixed for a
+      place or zone. Built for decks as the pull sheet (*Pull…*,
+      `PullSheet.tsx`, `pullSheet` in `assets.ts`): generalise it to any
+      view with a checklist behind it, once `checks` lands. Need not ship
+      with it.
+
+**Then: `:` references**, the anchored case first (*Card-set algebra*,
+Campaign 3). `:ramp` or `:/Binders/Red` in a query names an asset's cards,
+so a derived pool is just a query pool (`:ramp or :draw`, `:ramp
+-:/Decks/Burn`). Planned so Scryfall is never paged for what the lab can
+answer; the local search of an asset is half of the anchored case.
+With it, *Add to search* in a pool's menu, beside *Copy path*: appends
+the pool's reference to the open query pool's or filtered collection's
+query.
+
+**Open, from what is built:**
+- ⬜ **A better name for a sum** in the UI. The lab calls it
+      "collection" for now (*New collection*, *Convert to collection*),
+      but every place is a collection too, so the label suggests a binder
+      is not one. `sum` in code and in the library file.
+- ⬜ **Save results as pool**: a list pool of a search's results, as
+      members. It pages the whole search, so count requests first; perhaps
+      unneeded beside query pools.
+- ⬜ **A decklist as target**: needs a zone picker. For now, target its
+      zone.
+- ⬜ **Move transactions.** A move is two writes the plugin cannot make one
+      transaction: a failure between loses the copies, and says so. Moves
+      already fill a deck from other places (a deck's zones are places);
+      stored moves and plans are *Later in the campaign*, above.
+- ⬜ **Forget printings** for a whole card: the same move, once per bucket.
+- ⬜ **Attributes beyond the fixed set** (condition, signed, altered, note).
+- ⬜ **A background other than All Magic** behind a place: a query pool
+      (All Magic narrowed, paged as now), or a list pool or place
+      (answered locally, no requests). Open: where the choice lives (per
+      collection, or a view setting like the grain), and whether a
+      background can have one of its own.
+- ⬜ **All Magic behind decklists and decks** (their walls are zones), and
+      in the list layout the asset's rows in front, not only dimming.
+- ⬜ **`is:` terms** each need a level, card or printing, when the
+      compiler supports them.
+
+**Not yet:**
+- ⬜ **Duplicate**, and which menu items each type offers.
+- ⬜ **Import a deck as a deck or a decklist.** A decklist import makes a
+      decklist. A deck import makes a decklist from the lines plus a deck
+      building it, whose places hold those lines: the decklist is the
+      deck's backing, since a deck is defined against one. Open: where the
+      decklist goes, its name, whether everything imported counts as held.
+- ⬜ **Caps: checklists with upper bounds.** A kind of its own, *at most
+      n* per line, and the one kind with the unlisted bit (free, or
+      excluded). Brings back the background-pool idea: *blue rares and
+      nothing else*. See [`docs/inventory/goals.md`](docs/inventory/goals.md) → *Kinds
+      of checklist*.
+- ⬜ **Compound checklists: min, max, intersect.** Exact becomes
+      `intersect(checklist, excluded cap)`. Checking one where patterns
+      overlap needs the matching in *Checking a deck against its decklist*.
+- ⬜ **Tags** for favourite, brewing / built / retired, competitive: yes or
+      no for every asset, so a tag rather than a property. Journey G in
+      [`JOURNEYS.md`](JOURNEYS.md).
+- ⬜ **Collapse and hide.** Fifty decks need a way to keep a retired one
+      without it taking a row.
+- ⬜ **Recent assets**, eventually: the recency ordering today's sidebar
+      has (`updated_at DESC`), as its own list beside the tree, so the tree
+      never rearranges itself as you work.
+
+### Data model — buckets, locations, assets ⭐⭐⭐ — next
+
+Both `collection_items` and `deck_cards` require a printing, so neither *"two
+more copies, printing unknown"* nor *"one Sol Ring, any art"* is expressible.
+The model that fixes it — buckets with `absent` as a value, sparse
+attributes, locations and goals, one tree of assets — is in
+[`docs/inventory/README.md`](docs/inventory/README.md). Earlier design, partly superseded
+(nullable `card_id`, migration "004", which is now `004_quantity_kind`), is in
+[`docs/mixed-grain-storage.md`](docs/mixed-grain-storage.md). One schema, one
+rebuild of real user data — back up first.
+
+**Schema** — one migration (005 or later), a create-copy-drop-rename rebuild:
+- ⬜ Buckets: `oracle_id` required, printing and finish first-class with
+      `absent` as a real value (not `NULL`), user attributes sparse, and a
+      canonical bucket key in place of today's
+      `UNIQUE (collection_id, card_id, finish, condition)`
+- ⬜ `condition` demoted to a user attribute of the built-in condition type.
+      Today's `'NM'` is mostly a default (schema, `importer.ts`,
+      `addCard`): map it to `absent`, keep other values. Finish is dropped:
+      every migrated bucket has finish `absent`
+- ⬜ Assets: ids, types, a parent for the tree. Every collection becomes a
+      location; every deck a decklist whose zones are zone goals, with
+      `maybe` a child goal it does not refer to
+- ⬜ Locations and goals, per inventory/README.md → *First schema scope*: both
+      ship; moves commit immediately and are not stored yet
+
+**Code that follows:**
+- ⬜ **Import stops fabricating printings** (and conditions). A bare
+      `4 Lightning Bolt` lands as *printing unknown*.
+- ⬜ **Suggested printings**, per
+      [`docs/inventory/buckets.md`](docs/inventory/buckets.md) → *Suggested
+      printings*: `shown_id` in the lab schema, in the key of `lines` and
+      `pool_members`, never beside `printing_id`; goals summed by match;
+      `shown` in the format
+      (`library-format-5.md`), rendering's top layer, `!` and `?` in
+      decklist text with a finish making its printing the bucket's (parse,
+      `decklistText`, the API docs), a *Force printings* box on import,
+      and an export without markings. On reseed, decide whether converted
+      v4 printings become suggestions.
+- ⬜ Counts are populations: a tile's count at oracle grain sums every
+      bucket of the card. Fixes [`bugs/002`](bugs/002-stepper-counts-printing-grain.md).
+- ⬜ Printings carousel gains an "unknown printing ×N" slot, and a way to
+      move copies to a finer bucket as they are sorted.
+- ⬜ Adding to a deck offers both grains: this printing, or any.
+- ⬜ Zones as collections deletes the deck-vs-collection dispatch behind the
+      carousel `±` and the four pairs of duplicate functions.
+
+**Later in the campaign:** moves and plans, the active move, goals beyond
+the empty one.
+
+### Lab and the library file
+
+Try layouts and data shapes in the real app before committing to them.
+Design in [`docs/lab.md`](docs/lab.md).
+
+- ✅ **First: (v4, dump₄, load₄)** for today's schema, with the round-trip
+      test `load₄(dump₄(db)) = db`. A restorable backup before Campaign 2,
+      and the lab's first seed. Agree the format on real examples first: a
+      collection, a deck with zones and piles, a saved search.
+- ⬜ **Flags:** a *Lab* menu (built like *Tools → Agent API*), a `useFlag`
+      hook, and a `flags.ts` registry naming each flag's journey. First flag:
+      journey F's *Where it is*, read-only, on real data.
+- ⬜ **Lab mode:** a separate database, rebuilt every launch, running the
+      real migrations plus an experimental `lab/` list; **LAB** in the
+      window.
+- ⬜ **Card store:** a local stand-in for Scryfall under `scheduledFetch`,
+      keeping every card in its own `card-cache.db`, shared by every mode.
+      Hits answer at once; only misses join the queue. `cards` in the user
+      database becomes a working copy with the same schema, filled from the
+      store; `oracle_fetches` moves to the store. Started by copying the
+      cards out of `decklab.db`. Then a lab session starts empty and loads its
+      seed, with no copy of the real database. Design in
+      [`docs/card-fetching.md`](docs/card-fetching.md) → *The card store*.
+- ⬜ **Two freshness limits in the card store:** card data (name, text, set,
+      images) refreshed on a long limit, say 90 days; prices and print-run
+      completeness stay on 7. Today one 7-day limit makes a load or import
+      refetch cards it already has, just to learn which card a set and
+      number are ([bug 005](bugs/005-lab-load-rate-limited.md)). Count the
+      requests a load of the real library sends, before and after.
+- ⬜ **Rate channels:** one channel per group of endpoints, groups that
+      overlap, a request needing a slot on every channel it falls in.
+      Proposal in [`docs/rate-channels.md`](docs/rate-channels.md).
+- 🚧 **The `decklab` CLI:** the app's TypeScript compiled into a standalone
+      executable (Bun first), read-only on the databases. `dump` and
+      `convert` (v4 → 5) built, not yet checked by you; `assets tree | get |
+      put | patch | rm | held`, through the running app's agent API, built
+      and tried on the real lab. Design in [`docs/cli.md`](docs/cli.md).
+- 🚧 **The lab on library file version 5**
+      ([`docs/library-format-5.md`](docs/library-format-5.md)): the lab
+      schema (`lab/1000_assets.sql`), its load and dump (`labdb.ts`), and
+      the lab keeping its data between runs, a seed replacing it. Built and
+      round-tripped on the real library, and run in the app. What the lab
+      shows and edits is *The asset tree, in the lab*, above.
+- ⬜ **Compress the library file with identifiers of its own.** Every line
+      repeats the card's name and 36-character oracle id; the real library's
+      version 5 file is 4,000 lines, most of them that. A file-local key per
+      card (a `[cards]` table defining it once, lines referring to it) would
+      shrink it without putting ids in the model: the identifiers exist only
+      in the file, and a load resolves them away. Weigh against readability
+      and `git diff`, which a line naming its card in full does well. See
+      [`docs/library-format-5.md`](docs/library-format-5.md) → *Open*.
+- ⬜ **Interned keys in the schema, only once a measurement asks.** The same
+      idea in the database: store each distinct value once, refer to it by a
+      small integer, give it no meaning. A table of card keys (oracle and
+      printing ids to integers), and above all a `buckets` table (integer id,
+      unique over oracle, printing, finish, attributes), so lines become
+      `(asset, bucket, qty)`: two-column keys instead of five, "every place
+      holding this bucket" an integer index lookup, and how many copies each
+      bucket holds grouped on one integer instead of four text columns. Still
+      "a bucket is a value": the id is never dumped, never referenced, never
+      shown, and a load interns afresh. Costs a join on read, interning on
+      write, and unused buckets to sweep or leave. Not at today's ~2,700
+      lines; try it in the lab when the 50k-card binder (*Virtualise long
+      grids*) makes it measurable. The format does not change.
+- ⬜ **Lab loads a file at launch:** `DECKLAB_LAB_SEED=path`, loaded into the
+      empty `lab.db` before the UI starts. Design in
+      [`docs/lab.md`](docs/lab.md) → *Lab mode*.
+- ⬜ **Card-level table, after the card store:** one row per oracle id for
+      text, stats, colours and legalities, instead of repeating them on every
+      printing. A `cards` view over the two keeps reads unchanged. Check
+      first whether any oracle id's rows disagree; faces need a list.
+- ⬜ **The library file:** a lossless text dump/load, property-identified,
+      card data left in the cache, possibly an extension of the DeckLab
+      language. Seeds lab mode from a scenario or a dump;
+      also backup and, with autosave, maybe the record.
 
 ### Backend factoring and a companion CLI ⭐ — next
 
@@ -170,6 +419,61 @@ have to be right before the first write.
       routes; option (2), a headless backend, if the CLI must work with the
       app closed. Each is in `docs/agent-api.md`.
 
+### Card-set algebra — the document model ⭐⭐⭐
+
+The thing panels are views *of*: a **graph of card-set specifications**, where a
+spec is a function `card → quantity` and every operation is pointwise arithmetic
+on those functions. Typed by `{grain, quantity}`. Everything else in Campaigns 3
+and 5 depends on getting this right. The design — nodes, types, grain
+conversion, derived values, presets — is in
+[`docs/card-set-algebra.md`](docs/card-set-algebra.md). Read
+[`docs/cmdr.md`](docs/cmdr.md) first: `cmdr`'s `.decklab` language reached
+much of it independently and is built.
+
+Decide before any code:
+
+- ⬜ **Multiset or set?** Proposal: multisets throughout, with an explicit
+      `dedupe`. `cmdr` already answers this way.
+- ⬜ **Union of multisets: sum or max?** "Total copies used" against "copies
+      needed at once". `cmdr` takes `max`.
+- ⬜ **Laziness and pushdown.** How far the compiler pushes down to SQLite or
+      Scryfall before it materialises.
+- ⬜ **Persistence.** How the graph is stored; whether nodes are nameable and
+      reusable across workspaces; whether derived nodes cache, and how that
+      invalidates.
+
+**First mechanics, in the lab: `:` names any asset, and queries are
+planned.** What makes a query pool a derived one (*The asset tree, in the
+lab* → *Next: pools*).
+- ⬜ **`:` names any asset by path**, resolved as references are: a pool by
+      its members, a place or decklist by the cards in it (its membership).
+      A query that reaches itself through references is refused.
+- ⬜ **Plan by shape.** Scryfall knows nothing of `:ramp`, so:
+      - *anchored by a local set*, an AND with a reference (`:ramp c:u`,
+        `:cube -:/Paper`): the candidates are local and in the store, the
+        rest filters them with the local compiler — **no requests**. How
+        much of the language the local compiler covers bounds this case;
+        check first.
+      - *no references*: a plain Scryfall search, paged through the channel.
+      - *Scryfall minus local* (`c:u -:cube`): page Scryfall, subtract
+        locally, as All Magic's dimming does.
+      - *other mixed shapes* (`:ramp or c:u`): refused with a message, for
+        now.
+      Count requests on real data before any of it ships. This is
+      `cmdr`'s split of local and Scryfall terms (*Campaigns*, above).
+
+### Panel state retention — two items left
+
+Each panel's search, filters, sort and results survive navigation. How it
+works, and where each kind of state lives, is in
+[`docs/panel-state.md`](docs/panel-state.md).
+
+- ⬜ Scroll position. DOM state, so it dies with the element and retention does
+      not restore it. Needs an explicit capture and a layout effect after the
+      rows render. Half of "come back to where I was".
+- ⬜ Slots are never evicted, only forgotten on delete. Fine at tens of panels;
+      revisit if it ever holds many pages of results each.
+
 ### Card panel layout — mostly done
 
 Ops sticky at the top, then the picture, then details **split by grain** —
@@ -202,18 +506,6 @@ disturbing the selection. See [`FEATURES.md`](FEATURES.md).
       matters once selection grows to hold cards alongside decks and collections.
 - ⬜ Verify the 80ms hover-clear grace period feels seamless. If a flicker of the
       selected card shows while sweeping, that is the dial.
-
-### Panel state retention — two items left
-
-Each panel's search, filters, sort and results survive navigation. How it
-works, and where each kind of state lives, is in
-[`docs/panel-state.md`](docs/panel-state.md).
-
-- ⬜ Scroll position. DOM state, so it dies with the element and retention does
-      not restore it. Needs an explicit capture and a layout effect after the
-      rows render. Half of "come back to where I was".
-- ⬜ Slots are never evicted, only forgotten on delete. Fine at tens of panels;
-      revisit if it ever holds many pages of results each.
 
 ### Universe as a collection — what is left
 
@@ -353,290 +645,6 @@ How fetching and caching work today, including the scheduler, is in
       rows pop in as responses land. Images already work this way.
 - ⬜ An opt-in "prefetch everything" action using bulk data (`default_cards`,
       74 MB compressed), for offline use. Not the default path.
-
-### Data model — buckets, locations, assets ⭐⭐⭐ — next
-
-Both `collection_items` and `deck_cards` require a printing, so neither *"two
-more copies, printing unknown"* nor *"one Sol Ring, any art"* is expressible.
-The model that fixes it — buckets with `absent` as a value, sparse
-attributes, locations and goals, one tree of assets — is in
-[`docs/inventory/README.md`](docs/inventory/README.md). Earlier design, partly superseded
-(nullable `card_id`, migration "004", which is now `004_quantity_kind`), is in
-[`docs/mixed-grain-storage.md`](docs/mixed-grain-storage.md). One schema, one
-rebuild of real user data — back up first.
-
-**Schema** — one migration (005 or later), a create-copy-drop-rename rebuild:
-- ⬜ Buckets: `oracle_id` required, printing and finish first-class with
-      `absent` as a real value (not `NULL`), user attributes sparse, and a
-      canonical bucket key in place of today's
-      `UNIQUE (collection_id, card_id, finish, condition)`
-- ⬜ `condition` demoted to a user attribute of the built-in condition type.
-      Today's `'NM'` is mostly a default (schema, `importer.ts`,
-      `addCard`): map it to `absent`, keep other values. Finish is dropped:
-      every migrated bucket has finish `absent`
-- ⬜ Assets: ids, types, a parent for the tree. Every collection becomes a
-      location; every deck a decklist whose zones are zone goals, with
-      `maybe` a child goal it does not refer to
-- ⬜ Locations and goals, per inventory/README.md → *First schema scope*: both
-      ship; moves commit immediately and are not stored yet
-
-**Code that follows:**
-- ⬜ **Import stops fabricating printings** (and conditions). A bare
-      `4 Lightning Bolt` lands as *printing unknown*.
-- ⬜ **Suggested printings**, per
-      [`docs/inventory/buckets.md`](docs/inventory/buckets.md) → *Suggested
-      printings*: `shown_id` in the lab schema, in the key of `lines` and
-      `pool_members`, never beside `printing_id`; goals summed by match;
-      `shown` in the format
-      (`library-format-5.md`), rendering's top layer, `!` and `?` in
-      decklist text with a finish making its printing the bucket's (parse,
-      `decklistText`, the API docs), a *Force printings* box on import,
-      and an export without markings. On reseed, decide whether converted
-      v4 printings become suggestions.
-- ⬜ Counts are populations: a tile's count at oracle grain sums every
-      bucket of the card. Fixes [`bugs/002`](bugs/002-stepper-counts-printing-grain.md).
-- ⬜ Printings carousel gains an "unknown printing ×N" slot, and a way to
-      move copies to a finer bucket as they are sorted.
-- ⬜ Adding to a deck offers both grains: this printing, or any.
-- ⬜ Zones as collections deletes the deck-vs-collection dispatch behind the
-      carousel `±` and the four pairs of duplicate functions.
-
-**Later in the campaign:** moves and plans, the active move, goals beyond
-the empty one.
-
-### The asset tree, in the lab ⭐⭐⭐ — next
-
-Campaign 2's UI, built in the lab first, on the new model's tables
-(`lab/1000_assets.sql`) and before the production rebuild. The model has
-many kinds of entity (binders, decks, goals, pools, moves, plans), and a
-flat sidebar of decks and collections cannot hold them; one tree of assets
-does ([`docs/inventory/asset-tree.md`](docs/inventory/asset-tree.md) → *The asset tree*). The
-lab's sidebar is that tree; Decks and Collections are not shown there.
-
-What is built is in [`FEATURES.md`](FEATURES.md) → *The lab*.
-
-**Next: a collection checks a checklist** (journey E step 4; design in
-[`docs/inventory/goals.md`](docs/inventory/goals.md) → *A collection checks a
-checklist*). Local only, no requests.
-- ⬜ **The rest of managing printings** (`buckets.md` → *Managing
-      printings and binding*):
-      - **Collections suggest nothing** (*Suggested printings* → *Only goals
-        suggest*): the pin's bound to free drops the printing in a
-        collection (`rebound`); the carousel's Set on a collection's free
-        count binds it (`editedBucket`); `moveLines` and the lab refuse
-        `shown_id` in a collection; migration drops existing ones, merging
-        lines that differed only by it. Free tiles in a place then never
-        split by suggestion.
-      - **A tile is one bucket at its grain** (*Managing printings and
-        binding*): steppers act on the display bucket, `−` only from that
-        exact bucket; All Magic's tiles only where the destination lacks
-        theirs, with the any-printing tile at Printings behind an asset; the
-        right-click *Add as card* / *Add as printing*, becoming *Select…*
-        when present; the pin on All Magic's tile and *Show beside* removed.
-      - **The rest of *Find this card in…*** (built from the card panel and
-        an asset tile's right-click): All Magic's tiles' right-click, in
-        `PoolPanel`; a button on a goal's lacking tile; more than one at a
-        time.
-- ⬜ **Deleting what is referred to breaks it** (`asset-tree.md` →
-      *Deleting what is referred to*): `deleteAsset` turns pinned `base`,
-      `checks`, `list`, `shows` and `of` references to the deleted asset
-      into by-name ones at its old path, and still refuses for zones. A
-      broken by-name `base` already shows broken; `checks` and *Builds*
-      need *(no longer exists)* for a by-name one too, and a deck's view
-      its `lost` state.
-- ⬜ **The rest of `checks`** (built: the reference, *Checks*, progress,
-      *Show goal* in sections, with All Magic behind or not):
-      - A lacking card's `+` behind a sum or filtered sum: waits on a sum
-        receiving a copy (*a sum on either side of a move*). A place has it.
-      - Printing grain, for a checklist pinning printings: the matching in
-        *Checking a deck against its decklist*.
-      - A deck checking a checklist of its own, beside its decklist: the
-        view draws a deck as its decklist, so *Checks* is not offered yet.
-- ⬜ **Fill a slot, for any collection checking a checklist**: *from* a
-      chosen collection, never one counting toward the one filled; *into*
-      a place where the copy would count, chosen for a sum, fixed for a
-      place or zone. Built for decks as the pull sheet (*Pull…*,
-      `PullSheet.tsx`, `pullSheet` in `assets.ts`): generalise it to any
-      view with a checklist behind it, once `checks` lands. Need not ship
-      with it.
-
-**Then: `:` references**, the anchored case first (*Card-set algebra*,
-Campaign 3). `:ramp` or `:/Binders/Red` in a query names an asset's cards,
-so a derived pool is just a query pool (`:ramp or :draw`, `:ramp
--:/Decks/Burn`). Planned so Scryfall is never paged for what the lab can
-answer; the local search of an asset is half of the anchored case.
-With it, *Add to search* in a pool's menu, beside *Copy path*: appends
-the pool's reference to the open query pool's or filtered collection's
-query.
-
-**Open, from what is built:**
-- ⬜ **A better name for a sum** in the UI. The lab calls it
-      "collection" for now (*New collection*, *Convert to collection*),
-      but every place is a collection too, so the label suggests a binder
-      is not one. `sum` in code and in the library file.
-- ⬜ **Save results as pool**: a list pool of a search's results, as
-      members. It pages the whole search, so count requests first; perhaps
-      unneeded beside query pools.
-- ⬜ **A decklist as target**: needs a zone picker. For now, target its
-      zone.
-- ⬜ **Move transactions.** A move is two writes the plugin cannot make one
-      transaction: a failure between loses the copies, and says so. Moves
-      already fill a deck from other places (a deck's zones are places);
-      stored moves and plans are *Later in the campaign*, above.
-- ⬜ **Forget printings** for a whole card: the same move, once per bucket.
-- ⬜ **Attributes beyond the fixed set** (condition, signed, altered, note).
-- ⬜ **A background other than All Magic** behind a place: a query pool
-      (All Magic narrowed, paged as now), or a list pool or place
-      (answered locally, no requests). Open: where the choice lives (per
-      collection, or a view setting like the grain), and whether a
-      background can have one of its own.
-- ⬜ **All Magic behind decklists and decks** (their walls are zones), and
-      in the list layout the asset's rows in front, not only dimming.
-- ⬜ **`is:` terms** each need a level, card or printing, when the
-      compiler supports them.
-
-**Not yet:**
-- ⬜ **Duplicate**, and which menu items each type offers.
-- ⬜ **Import a deck as a deck or a decklist.** A decklist import makes a
-      decklist. A deck import makes a decklist from the lines plus a deck
-      building it, whose places hold those lines: the decklist is the
-      deck's backing, since a deck is defined against one. Open: where the
-      decklist goes, its name, whether everything imported counts as held.
-- ⬜ **Caps: checklists with upper bounds.** A kind of its own, *at most
-      n* per line, and the one kind with the unlisted bit (free, or
-      excluded). Brings back the background-pool idea: *blue rares and
-      nothing else*. See [`docs/inventory/goals.md`](docs/inventory/goals.md) → *Kinds
-      of checklist*.
-- ⬜ **Compound checklists: min, max, intersect.** Exact becomes
-      `intersect(checklist, excluded cap)`. Checking one where patterns
-      overlap needs the matching in *Checking a deck against its decklist*.
-- ⬜ **Tags** for favourite, brewing / built / retired, competitive: yes or
-      no for every asset, so a tag rather than a property. Journey G in
-      [`JOURNEYS.md`](JOURNEYS.md).
-- ⬜ **Collapse and hide.** Fifty decks need a way to keep a retired one
-      without it taking a row.
-- ⬜ **Recent assets**, eventually: the recency ordering today's sidebar
-      has (`updated_at DESC`), as its own list beside the tree, so the tree
-      never rearranges itself as you work.
-
-### Lab and the library file
-
-Try layouts and data shapes in the real app before committing to them.
-Design in [`docs/lab.md`](docs/lab.md).
-
-- ✅ **First: (v4, dump₄, load₄)** for today's schema, with the round-trip
-      test `load₄(dump₄(db)) = db`. A restorable backup before Campaign 2,
-      and the lab's first seed. Agree the format on real examples first: a
-      collection, a deck with zones and piles, a saved search.
-- ⬜ **Flags:** a *Lab* menu (built like *Tools → Agent API*), a `useFlag`
-      hook, and a `flags.ts` registry naming each flag's journey. First flag:
-      journey F's *Where it is*, read-only, on real data.
-- ⬜ **Lab mode:** a separate database, rebuilt every launch, running the
-      real migrations plus an experimental `lab/` list; **LAB** in the
-      window.
-- ⬜ **Card store:** a local stand-in for Scryfall under `scheduledFetch`,
-      keeping every card in its own `card-cache.db`, shared by every mode.
-      Hits answer at once; only misses join the queue. `cards` in the user
-      database becomes a working copy with the same schema, filled from the
-      store; `oracle_fetches` moves to the store. Started by copying the
-      cards out of `decklab.db`. Then a lab session starts empty and loads its
-      seed, with no copy of the real database. Design in
-      [`docs/card-fetching.md`](docs/card-fetching.md) → *The card store*.
-- ⬜ **Two freshness limits in the card store:** card data (name, text, set,
-      images) refreshed on a long limit, say 90 days; prices and print-run
-      completeness stay on 7. Today one 7-day limit makes a load or import
-      refetch cards it already has, just to learn which card a set and
-      number are ([bug 005](bugs/005-lab-load-rate-limited.md)). Count the
-      requests a load of the real library sends, before and after.
-- ⬜ **Rate channels:** one channel per group of endpoints, groups that
-      overlap, a request needing a slot on every channel it falls in.
-      Proposal in [`docs/rate-channels.md`](docs/rate-channels.md).
-- 🚧 **The `decklab` CLI:** the app's TypeScript compiled into a standalone
-      executable (Bun first), read-only on the databases. `dump` and
-      `convert` (v4 → 5) built, not yet checked by you; `assets tree | get |
-      put | patch | rm | held`, through the running app's agent API, built
-      and tried on the real lab. Design in [`docs/cli.md`](docs/cli.md).
-- 🚧 **The lab on library file version 5**
-      ([`docs/library-format-5.md`](docs/library-format-5.md)): the lab
-      schema (`lab/1000_assets.sql`), its load and dump (`labdb.ts`), and
-      the lab keeping its data between runs, a seed replacing it. Built and
-      round-tripped on the real library, and run in the app. What the lab
-      shows and edits is *The asset tree, in the lab*, above.
-- ⬜ **Compress the library file with identifiers of its own.** Every line
-      repeats the card's name and 36-character oracle id; the real library's
-      version 5 file is 4,000 lines, most of them that. A file-local key per
-      card (a `[cards]` table defining it once, lines referring to it) would
-      shrink it without putting ids in the model: the identifiers exist only
-      in the file, and a load resolves them away. Weigh against readability
-      and `git diff`, which a line naming its card in full does well. See
-      [`docs/library-format-5.md`](docs/library-format-5.md) → *Open*.
-- ⬜ **Interned keys in the schema, only once a measurement asks.** The same
-      idea in the database: store each distinct value once, refer to it by a
-      small integer, give it no meaning. A table of card keys (oracle and
-      printing ids to integers), and above all a `buckets` table (integer id,
-      unique over oracle, printing, finish, attributes), so lines become
-      `(asset, bucket, qty)`: two-column keys instead of five, "every place
-      holding this bucket" an integer index lookup, and how many copies each
-      bucket holds grouped on one integer instead of four text columns. Still
-      "a bucket is a value": the id is never dumped, never referenced, never
-      shown, and a load interns afresh. Costs a join on read, interning on
-      write, and unused buckets to sweep or leave. Not at today's ~2,700
-      lines; try it in the lab when the 50k-card binder (*Virtualise long
-      grids*) makes it measurable. The format does not change.
-- ⬜ **Lab loads a file at launch:** `DECKLAB_LAB_SEED=path`, loaded into the
-      empty `lab.db` before the UI starts. Design in
-      [`docs/lab.md`](docs/lab.md) → *Lab mode*.
-- ⬜ **Card-level table, after the card store:** one row per oracle id for
-      text, stats, colours and legalities, instead of repeating them on every
-      printing. A `cards` view over the two keeps reads unchanged. Check
-      first whether any oracle id's rows disagree; faces need a list.
-- ⬜ **The library file:** a lossless text dump/load, property-identified,
-      card data left in the cache, possibly an extension of the DeckLab
-      language. Seeds lab mode from a scenario or a dump;
-      also backup and, with autosave, maybe the record.
-
-### Card-set algebra — the document model ⭐⭐⭐
-
-The thing panels are views *of*: a **graph of card-set specifications**, where a
-spec is a function `card → quantity` and every operation is pointwise arithmetic
-on those functions. Typed by `{grain, quantity}`. Everything else in Campaigns 3
-and 5 depends on getting this right. The design — nodes, types, grain
-conversion, derived values, presets — is in
-[`docs/card-set-algebra.md`](docs/card-set-algebra.md). Read
-[`docs/cmdr.md`](docs/cmdr.md) first: `cmdr`'s `.decklab` language reached
-much of it independently and is built.
-
-Decide before any code:
-
-- ⬜ **Multiset or set?** Proposal: multisets throughout, with an explicit
-      `dedupe`. `cmdr` already answers this way.
-- ⬜ **Union of multisets: sum or max?** "Total copies used" against "copies
-      needed at once". `cmdr` takes `max`.
-- ⬜ **Laziness and pushdown.** How far the compiler pushes down to SQLite or
-      Scryfall before it materialises.
-- ⬜ **Persistence.** How the graph is stored; whether nodes are nameable and
-      reusable across workspaces; whether derived nodes cache, and how that
-      invalidates.
-
-**First mechanics, in the lab: `:` names any asset, and queries are
-planned.** What makes a query pool a derived one (*The asset tree, in the
-lab* → *Next: pools*).
-- ⬜ **`:` names any asset by path**, resolved as references are: a pool by
-      its members, a place or decklist by the cards in it (its membership).
-      A query that reaches itself through references is refused.
-- ⬜ **Plan by shape.** Scryfall knows nothing of `:ramp`, so:
-      - *anchored by a local set*, an AND with a reference (`:ramp c:u`,
-        `:cube -:/Paper`): the candidates are local and in the store, the
-        rest filters them with the local compiler — **no requests**. How
-        much of the language the local compiler covers bounds this case;
-        check first.
-      - *no references*: a plain Scryfall search, paged through the channel.
-      - *Scryfall minus local* (`c:u -:cube`): page Scryfall, subtract
-        locally, as All Magic's dimming does.
-      - *other mixed shapes* (`:ramp or c:u`): refused with a message, for
-        now.
-      Count requests on real data before any of it ships. This is
-      `cmdr`'s split of local and Scryfall terms (*Campaigns*, above).
 
 ### Multi-panel workspace ⭐
 
