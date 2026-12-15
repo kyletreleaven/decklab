@@ -1,6 +1,7 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu } from "./ContextMenu";
+import { holdsSelected, type Count } from "../lib/selection";
 import {
   builtContents,
   checkedContents,
@@ -8,7 +9,6 @@ import {
   type Checked,
   deckContents,
   deckList,
-  bucketKey,
   lineContents,
   memberContents,
   sumContents,
@@ -440,7 +440,7 @@ export function AssetView({
   search,
   checklists = [],
   onSetChecks,
-  selectedCount = null,
+  selectedCounts = null,
   onRebucket,
   onSearched,
   targetRefusal,
@@ -452,7 +452,7 @@ export function AssetView({
    * source's section, and only for its one count in its place — counts of one
    * printing differ by what no printing carries (bug 015).
    */
-  selectedCount?: { sourceId: string; bucket?: Bucket; homeId?: string } | null;
+  selectedCounts?: { sourceId: string; counts: Count[] } | null;
   /** n of one bucket to another, in an asset: the pin. Absent, no pin. */
   onRebucket?: (assetId: string, from: Bucket, to: Bucket, n: number) => Promise<void>;
   /** The search as it changes, for the carousel to mark what matches. */
@@ -503,8 +503,8 @@ export function AssetView({
     source: { id: string; type: AssetType },
     oracleId: string,
     missing: boolean,
-    /** The tile's one count and its place, where it is one: what the carousel edits. */
-    count?: { bucket: Bucket; homeId: string },
+    /** The counts the tile is, each with its place: none for a missing card. */
+    counts: Count[],
   ) => void;
   /** All Magic drawn behind the asset, dimmed: a place, checklist or pool. */
   behindShown?: boolean;
@@ -863,6 +863,11 @@ export function AssetView({
     const place = t.buckets[0].place;
     return { b, id: place?.id ?? s.source.id, type: place ? ("place" as const) : s.source.type };
   };
+  /** The counts a tile is, each with its place: none for a missing card, or outside a source. */
+  const countsOf = (t: Tile, s: Section): Count[] =>
+    !s.source || t.state === "missing"
+      ? []
+      : t.buckets.map((hb) => ({ bucket: bucketAt(t, hb), homeId: hb.place?.id ?? s.source!.id }));
   /**
    * Each of a tile's counts with its place, and their binding where they
    * share one: what the pin shows and toggles, all together. At Printings
@@ -872,9 +877,10 @@ export function AssetView({
   const pinOf = (t: Tile, s: Section) => {
     if (!s.source || t.state === "missing" || !onRebucket || !t.buckets.length) return null;
     const source = s.source;
-    const counts = t.buckets.map((hb) => ({
-      b: bucketAt(t, hb),
-      id: hb.place?.id ?? source.id,
+    const homes = countsOf(t, s);
+    const counts = t.buckets.map((hb, i) => ({
+      b: homes[i].bucket,
+      id: homes[i].homeId,
       type: hb.place ? ("place" as const) : source.type,
       qty: hb.qty,
     }));
@@ -886,16 +892,22 @@ export function AssetView({
   const drawTile = (t: Tile, s: Section) => {
     const h = home(t, s);
     // The tile keeps its printing while the carousel previews: only Set changes it.
-    const picked =
-      selectedId === t.card.id &&
-      (!selectedCount ||
-        (s.source?.id === selectedCount.sourceId &&
-          (!selectedCount.bucket ||
-            (!!h && h.id === selectedCount.homeId && bucketKey(h.b) === bucketKey(selectedCount.bucket)))));
+    // Selected when it holds one of the selected counts, at any grain (bug 018);
+    // a missing card has none, and is its card. No selected id: All Magic's
+    // tile is the selection, never this one (bug 012).
+    const counts = countsOf(t, s);
+    const picked = !selectedCounts
+      ? selectedId === t.card.id
+      : selectedId !== null &&
+        s.source?.id === selectedCounts.sourceId &&
+        (selectedCounts.counts.length ? holdsSelected(counts, selectedCounts.counts) : selectedId === t.card.id);
     const pin = pinOf(t, s);
     return (
     <div
-      key={`${t.oracleId}:${t.buckets.length === 1 ? bucketKey(bucketOf(t)!) : ""}:${t.state ?? ""}`}
+      // What the tile is at its grain (bug 017), and in a deck its state: a held
+      // and a missing tile of one line are two. Prefixed, never an All Magic
+      // candidate's key when drawn among them.
+      key={`tile:${t.key}:${t.state ?? ""}`}
       className={[
         "card-tile",
         picked && "selected",
@@ -907,7 +919,7 @@ export function AssetView({
         .join(" ")}
       onClick={() => {
         onSelect(t.card);
-        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", h ? { bucket: h.b, homeId: h.id } : undefined);
+        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", counts);
       }}
       onContextMenu={(e) => {
         if (!onFind && !(h && targetRefusal)) return;
@@ -949,21 +961,23 @@ export function AssetView({
             e.stopPropagation();
             // Each count in turn: not one transaction (TODO, *Move transactions*),
             // so a refusal stops, says so, and a second click finishes the rest.
-            let done = 0;
-            for (const c of pin.counts) {
+            // Selected, the selection follows its counts as they are re-keyed: the
+            // outline and the card panel's editor stay on them (bug 018).
+            const now: Count[] = pin.counts.map((c) => ({ bucket: c.b, homeId: c.id }));
+            const follow = () => picked && s.source && onSelectLines?.(s.source, t.oracleId, false, now);
+            for (const [i, c] of pin.counts.entries()) {
               const to = rebound(c.b, t.card.id);
               try {
                 await onRebucket!(c.id, c.b, to, c.qty);
               } catch (err) {
                 const why = err instanceof Error ? err.message : String(err);
-                setError(done ? `Changed ${done} of ${pin.counts.length} counts, then: ${why}` : why);
+                setError(i ? `Changed ${i} of ${pin.counts.length} counts, then: ${why}` : why);
+                follow();
                 return;
               }
-              done++;
-              // The selected count, re-keyed: the card panel's editor follows it.
-              if (picked && pin.counts.length === 1 && s.source)
-                onSelectLines?.(s.source, t.oracleId, false, { bucket: to, homeId: c.id });
+              now[i] = { bucket: to, homeId: c.id };
             }
+            follow();
           }}
         >
           📌

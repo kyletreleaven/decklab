@@ -201,6 +201,22 @@ describe("the lab's assets, for display", () => {
     return walk(await assetTree(sqlOver(db)))!;
   };
 
+  it("keys each tile by what it is at its grain: never two alike (bug 017)", async () => {
+    const red = await find("Binders/Red");
+    const at = (bucket: Parameters<typeof bucketKey>[0]) => ({ assetId: red, bucket });
+    // M10 as two counts, NM and LP; the free copies as two, one suggesting 2X2.
+    const m10 = { oracleId: "bolt", printingId: "bolt-m10" };
+    await moveLines(sqlOver(db), sqlOver(cards), at(m10), at({ ...m10, attrs: { condition: "LP" } }), 1);
+    await moveLines(sqlOver(db), sqlOver(cards), at({ oracleId: "bolt", printingId: "bolt-2x2" }), at({ oracleId: "bolt", shownId: "bolt-2x2" }), 1);
+    for (const by of ["card", "printing", "line"] as const) {
+      const tiles = (await lineContents(sqlOver(db), sqlOver(cards), red, { by })).filter((t) => t.oracleId === "bolt");
+      expect(new Set(tiles.map((t) => t.key)).size, by).toBe(tiles.length);
+      // The old key — the card, its one count or nothing — was not unique at Printings.
+      const old = tiles.map((t) => `${t.oracleId}:${t.buckets.length === 1 ? JSON.stringify(t.buckets[0]) : ""}`);
+      if (by === "printing") expect(new Set(old).size).toBeLessThan(tiles.length);
+    }
+  });
+
   it("finds a card everywhere it has a count, each count its own row", async () => {
     const where = await whereIs(sqlOver(db), "bolt");
     const total = (path: string, rows: typeof where) =>

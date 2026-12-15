@@ -135,6 +135,12 @@ export interface Place {
  */
 export interface Tile {
   oracleId: string;
+  /**
+   * What the tile is at the grain it was drawn at — its card; its card and
+   * recorded printing; or its whole count — so unique among an asset's tiles
+   * at that grain, by construction. A view keys what it draws by it (bug 017).
+   */
+  key: string;
   /** The printing drawn. */
   card: Card;
   /** True when no bucket names a printing, so `card` is a stand-in. */
@@ -223,6 +229,7 @@ async function tiles(store: Sql, lines: LineRow[], layers: Layer[], by: TileGrai
     const card = d && cards.get(d.id);
     if (!d || !card) continue; // not in the store: the load would have refused it
     out.push({
+      key,
       oracleId: ls[0].oracle_id,
       card,
       standIn: d.standIn,

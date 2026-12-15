@@ -1,4 +1,4 @@
-import type { Bucket } from "./assets";
+import { bucketKey, type Bucket } from "./assets";
 import type { CountFields } from "./countEdit";
 import type { Card } from "./types";
 
@@ -10,17 +10,27 @@ import type { Card } from "./types";
  * pieces kept apart and synced drifted (bugs 012, 014).
  */
 
-/** The selected tile's counts: which asset, which card, and its one count where it is one. */
+/** A count, and its place: the source, or in a sum the place holding it. */
+export interface Count {
+  bucket: Bucket;
+  homeId: string;
+}
+
+/**
+ * The selected tile's counts: which asset, which card, and the counts the
+ * tile is — what it *is*, at any grain, so a tile is drawn selected when it
+ * holds one of them (bug 018). None for a deck's missing card.
+ */
 export interface Lines {
   sourceId: string;
   oracleId: string;
   /** A deck's slot the card is missing from. */
   missing: boolean;
-  /** The tile's one count, where it is one: what Set changes. */
-  bucket?: Bucket;
-  /** Its place: the source, or in a sum the place holding it. */
-  homeId?: string;
+  counts: Count[];
 }
+
+/** The tile's one count, where it is one: what the carousel's editor and Set change. */
+export const oneCount = (l: Lines | null): Count | undefined => (l?.counts.length === 1 ? l.counts[0] : undefined);
 
 export interface Selection {
   card: Card | null;
@@ -90,7 +100,15 @@ export function selection(s: Selection, a: SelectionAction): Selection {
     case "target":
       return { ...s, at: null, fields: null, target: { bucket: a.bucket, card: a.card } };
     case "moved":
-      return { ...s, ...UNSTAGED, card: a.card, lines: s.lines && { ...s.lines, bucket: a.bucket } };
+      return {
+        ...s,
+        ...UNSTAGED,
+        card: a.card,
+        lines: s.lines && {
+          ...s.lines,
+          counts: [{ bucket: a.bucket, homeId: oneCount(s.lines)?.homeId ?? s.lines.sourceId }],
+        },
+      };
     case "reset":
       return { ...s, ...UNSTAGED };
   }
@@ -102,3 +120,13 @@ export const isStaged = (s: Selection): boolean =>
 
 /** The printing the carousel shows on the selected card; null, the card's own. */
 export const carouselAt = (s: Selection): Card | null => s.at ?? s.target?.card ?? null;
+
+/**
+ * Whether a tile holding `counts` is drawn selected: it holds one of the
+ * selected counts, at its place — at any grain, since a tile is its counts
+ * (bug 018). The asset's and source's to check before: this is the counts.
+ */
+export function holdsSelected(counts: Count[], selected: Count[]): boolean {
+  const keys = new Set(selected.map((c) => `${c.homeId}\u0000${bucketKey(c.bucket)}`));
+  return counts.some((c) => keys.has(`${c.homeId}\u0000${bucketKey(c.bucket)}`));
+}

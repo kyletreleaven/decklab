@@ -10,7 +10,7 @@ import {
 import { CardDetail } from "./components/CardDetail";
 import { ANY_FINISHES, CountFieldsRow, CountOverlay } from "./components/CountEditor";
 import { editedBucket, fieldsOf, transfer } from "./lib/countEdit";
-import { carouselAt, isStaged, NO_SELECTION, selection } from "./lib/selection";
+import { carouselAt, isStaged, NO_SELECTION, oneCount, selection } from "./lib/selection";
 import { DeckView } from "./components/DeckView";
 import { ExportDialog, type Export } from "./components/ExportDialog";
 import { ImportDialog, type ImportTarget } from "./components/ImportDialog";
@@ -550,11 +550,10 @@ export default function App() {
    * reports the count's new key, so the editor keeps up with it.
    */
   const countEdit = (() => {
-    if (!linesSource || !selectedLines?.bucket || !selectedCounts) return null;
-    const key = bucketKey(selectedLines.bucket);
-    const one = selectedCounts.find(
-      (r) => bucketKey(r.bucket) === key && (r.place?.id ?? linesSource.id) === (selectedLines.homeId ?? linesSource.id),
-    );
+    const sole = oneCount(selectedLines);
+    if (!linesSource || !sole || !selectedCounts) return null;
+    const key = bucketKey(sole.bucket);
+    const one = selectedCounts.find((r) => bucketKey(r.bucket) === key && (r.place?.id ?? linesSource.id) === sole.homeId);
     if (!one) return null;
     const home = one.place?.id ?? linesSource.id;
     // What the edit starts from: the count itself, or a target chosen from its tiles.
@@ -1381,13 +1380,13 @@ export default function App() {
             onExport={setExportState}
             target={labTargeting ?? undefined}
             refreshKey={targetVersion}
-            onSelectLines={(source, oracleId, missing, count) =>
-              dispatch({ type: "lines", lines: { sourceId: source.id, oracleId, missing, ...count } })
+            onSelectLines={(source, oracleId, missing, counts) =>
+              dispatch({ type: "lines", lines: { sourceId: source.id, oracleId, missing, counts } })
             }
             // Outlined only while one of its counts is selected: All Magic's tile beside
             // it may show the same printing (bug 012).
             selectedId={linesSource ? (selectedCard?.id ?? null) : null}
-            selectedCount={selectedLines}
+            selectedCounts={selectedLines}
             onSelect={selectCard}
             onHoverCard={hoverCard}
             onRebucket={moveBucket}
@@ -1614,7 +1613,7 @@ export default function App() {
             fields:
               e && !members ? (
                 <CountFieldsRow fields={e.fields} finishes={e.finishes} onChange={(fields) => dispatch({ type: "fields", fields })} />
-              ) : !e && selectedLines && !selectedLines.bucket && !selectedLines.missing ? (
+              ) : !e && selectedLines && selectedLines.counts.length > 1 ? (
                 // Several counts in one tile: the editor needs one.
                 <div className="hint">This tile is several counts: switch to Full detail to edit one.</div>
               ) : null,
@@ -1646,7 +1645,7 @@ export default function App() {
           !linesSource || !selectedLines ? null : (
             <div className="buckets-head">
               {selectedLines.missing && <>Missing from <strong>{linesSource.path.join("/")}</strong>. </>}
-              <button onClick={() => openFind(selectedCard!, selectedLines.homeId ?? linesSource.id)}>
+              <button onClick={() => openFind(selectedCard!, selectedLines.counts[0]?.homeId ?? linesSource.id)}>
                 Find this card in…
               </button>
             </div>

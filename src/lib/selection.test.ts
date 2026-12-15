@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { carouselAt, isStaged, NO_SELECTION, selection, type Selection, type SelectionAction } from "./selection";
+import { carouselAt, holdsSelected, isStaged, NO_SELECTION, oneCount, selection, type Selection, type SelectionAction } from "./selection";
 import type { Card } from "./types";
 
 const card = (id: string, oracleId = "o") => ({ id, oracleId }) as Card;
 const m10 = card("m10");
 const m11 = card("m11");
 const lea = card("lea");
-const lines = { sourceId: "binder", oracleId: "o", missing: false, bucket: { oracleId: "o" } };
+const lines = { sourceId: "binder", oracleId: "o", missing: false, counts: [{ bucket: { oracleId: "o" }, homeId: "binder" }] };
 const run = (...as: SelectionAction[]) => as.reduce(selection, NO_SELECTION);
 const fields = { finish: "foil", condition: "", signed: "", altered: "", note: "" } as const;
 
@@ -50,7 +50,7 @@ describe("selection", () => {
     const to = { oracleId: "o", shownId: "m11" };
     const s = selection(busy(), { type: "moved", card: m11, bucket: to });
     expect(s.card).toBe(m11);
-    expect(s.lines?.bucket).toBe(to);
+    expect(oneCount(s.lines)).toEqual({ bucket: to, homeId: "binder" });
     expect(isStaged(s)).toBe(false);
   });
 
@@ -59,5 +59,24 @@ describe("selection", () => {
     expect(s.card).toBe(m10);
     expect(s.lines).toBe(lines);
     expect(isStaged(s)).toBe(false);
+  });
+});
+
+describe("holdsSelected", () => {
+  const nm = { bucket: { oracleId: "o", printingId: "m10" }, homeId: "binder" };
+  const lp = { bucket: { oracleId: "o", printingId: "m10", attrs: { condition: "LP" } }, homeId: "binder" };
+  const free = { bucket: { oracleId: "o", shownId: "m10" }, homeId: "binder" };
+
+  it("a tile of several counts selected: only tiles holding them, not every tile of the printing (bug 018)", () => {
+    // At Printings: the M10 tile (NM and LP) selected; the free tile drawn as M10 is not.
+    expect(holdsSelected([nm, lp], [nm, lp])).toBe(true);
+    expect(holdsSelected([free], [nm, lp])).toBe(false);
+    // At Full detail, each of its counts' tiles; at Cards, the tile holding them all.
+    expect([holdsSelected([nm], [nm, lp]), holdsSelected([lp], [nm, lp])]).toEqual([true, true]);
+    expect(holdsSelected([nm, lp, free], [nm, lp])).toBe(true);
+  });
+
+  it("a count is its place's: the same count in another place is another", () => {
+    expect(holdsSelected([{ ...nm, homeId: "box" }], [nm])).toBe(false);
   });
 });

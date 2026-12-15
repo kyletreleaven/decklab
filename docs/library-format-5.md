@@ -107,7 +107,7 @@ recorded*. Nothing is filled in on load.
 | `oracle` | the card's Scryfall oracle id. Names change; this does not |
 | `set`, `number`, `lang` | the printing, which also says which card: all or none. `lang` only when not English |
 | `finish` | `nonfoil`, `foil`, `etched`, … Can be known without the printing |
-| `shown` | a suggested printing, `{ set, number, lang? }`: how the line is drawn: part of its bucket, but never matched (`inventory/buckets.md` → *Suggested printings*). Refused beside `set`. A file says it outright, where decklist text infers it. **Not built yet** |
+| `shown` | a suggested printing, `{ set, number, lang? }`: how the line is drawn: part of its bucket, but never matched (`inventory/buckets.md` → *Suggested printings*). Refused beside `set`, and in a collection: goals only. A file says it outright, where decklist text infers it. **Not built yet** |
 | `attrs` | user attributes, sparse |
 | `qty` | the count; what it means depends on the asset (below) |
 | `added` | when, optional, as for assets |
@@ -392,10 +392,11 @@ A decklist whose zones are all `&` references to its children is the
 own. No *extract zone* action is needed either: an inline zone is already a
 checklist in the tree, and another decklist can refer to it as it is.
 
-## All Magic's suggestions
+## All Magic's display printings
 
 All Magic is not an asset of the file, but it holds one thing a library
-keeps: a **suggested printing per card**, chosen in its carousel, which
+keeps: a **display printing per card** (not a suggestion: All Magic has no
+counts to suggest on), chosen in its carousel, which
 every view draws a free bucket of the card with where nothing closer says
 ([`inventory/buckets.md`](inventory/buckets.md) → *Managing printings and
 binding*). They go in a table of their own, after `[attributes]`:
@@ -410,8 +411,8 @@ shown = [
 Each is a printing, `{ set, number, lang? }`; `card`, the name, is written
 by a dump for reading, and checked against the printing when given. One a
 card: two for one card are refused. Left out, none, and every card is
-drawn as Scryfall picks it. A suggestion whose printing the card store has
-lost is dropped by a dump, being display only.
+drawn as Scryfall picks it. One whose printing the card store has lost is
+dropped by a dump, being display only.
 
 ## References
 
