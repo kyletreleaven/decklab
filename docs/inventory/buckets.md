@@ -265,8 +265,8 @@ a known printing. This is the same question as the *active printing* in
   display layer of every view (`allMagicLayer`, `src/lib/standIn.ts`).
 - On an asset's tile: the preview, in the carousel alone, and the pin; **Set** and **Reset** sit
   over the carousel's art while it previews.
-- On All Magic's tile: the carousel not rotating at Printings. (Its pin,
-  built, is replaced by *Adding from All Magic*, below: not yet built.)
+- On All Magic's tile: the carousel not rotating at Printings. No pin:
+  bound or free is which tile you add from (below).
 - *Matching*, and the marks.
 
 Where the build differs from the first design: a free add carries **no**
@@ -341,7 +341,9 @@ where a line differs from its type's default — a free line in a place, a
 bound one in a checklist — and otherwise on hover.
 
 **A tile is one bucket at its grain; its stepper acts on that bucket.**
-Not built. Its **display bucket** is what the grain keeps of its counts:
+Built, but for All Magic's own right-click menu (*The rest of Find*, in
+`TODO.md`): at Printings alone, without an asset in front, it has no way yet
+to add the card free. Its **display bucket** (`Tile.bucket`) is what the grain keeps of its counts:
 
 | grain | display bucket | `+` adds |
 | --- | --- | --- |
@@ -436,9 +438,9 @@ selected card, the carousel opens on the staged printing, the split as
 left. Only a new selection, Set or Reset ends it (bug 014 was the
 carousel keeping it alone).
 
-A split by printing alone can also be done with *Show beside*: `+` on the
-candidate, `−` on the free count. A split by finish or attributes cannot,
-All Magic having no *LP* to add; it needs the transfer.
+A split by printing alone can also be done at Printings: `+` on the
+printing's candidate, `−` on the card's free tile. A split by finish or
+attributes cannot, All Magic having no *LP* to add; it needs the transfer.
 
 **The top of the card panel goes** (done: removed). Its list of the card's
 counts in the asset (`BucketsSection`) did four jobs, each now elsewhere:
@@ -498,8 +500,7 @@ is drawn by zone. **All Magic goes
 down to Printings, no further**: finish, attributes and binding describe
 copies, and it has none. So with All Magic behind, Full detail draws it at
 Printings and the asset's copies a tile a count — several counts of one
-printing, an NM and an LP, taking its candidate's place together, as
-*Show beside* already places several tiles at one. Free counts are placed
+printing, an NM and an LP, taking its candidate's place together. Free counts are placed
 as at Printings. The asset view and the pool panel drawing All Magic behind
 have a toolbar each (bug 013): the toggle is kept once, retained as the
 search should be, and read by both.
@@ -556,13 +557,11 @@ changes:
 | **Printings** | a printing | it is recorded at that printing |
 | **Printings**, with an asset in front | also the card, **any printing**: its own tile | it records no printing |
 
-**Show beside** (built; **to be removed**: a tile is drawn only where the
-destination lacks its bucket, and the asset's tile hosts every add, so a
-candidate beside it has nothing to offer): a view control next to the grain
-toggle, at either grain. On, a candidate is **not** evicted: the asset's
-copies are drawn, then All Magic's candidate after them, dimmed — so you
-can add a different bucket of a card you already have, an M10 Bolt beside
-your unrecorded one. Off, the rule above.
+**No *Show beside*.** It was built — a candidate kept after the asset's
+copies of it, to add a different bucket of a card already held — and
+removed: a tile is drawn only where the destination lacks its bucket, and
+the asset's tile hosts every add, so a candidate beside it had nothing to
+offer.
 
 **The any-printing tile.** At Printings, with an asset in front, All Magic
 draws each card a tile of its own besides its printings: the card, any

@@ -216,14 +216,20 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   - The **pin** 📌: on an asset's tile, bound or free, toggled; drawn only
     where a count differs from its type's default (a place binds), else on
     hover. A tile of several counts has it wherever they share a binding —
-    every tile at Printings and Full detail — and toggles them all. On All
-    Magic's tile at Cards, whether `+` adds the printing shown or the card.
+    every tile at Printings and Full detail — and toggles them all.
   - On All Magic's tile at Printings the carousel does not rotate.
   - The carousel marks the printings the view's search matches (●), and
     *Matching* steps through those alone: decided locally, one request per
     card where the compiler refuses the search.
-  - **Show beside**: All Magic's card kept after an asset's copies of it,
-    so another printing can be added
+  - **A tile is one bucket at its grain**: an asset tile's `−`/`+` act on
+    what its grain keeps — at Cards the card, unbound; at Printings that
+    printing — and `−` takes only that exact bucket, absent once none is
+    left. Right-click *Add as card* at Printings and Full detail, *Add as
+    printing* at Full detail, each *Select…* where the place has it.
+  - **All Magic behind, a tile adds what it is**: at Cards the card,
+    unbound; at Printings that printing, bound, and the card's
+    **any-printing** tile leading its printings, adding it free, wherever
+    the asset has no free count of it.
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are

@@ -48,7 +48,6 @@ import {
   setDeckList,
   setPoolQuery,
   subtreeSize,
-  bindsByDefault,
   allMagicSuggestions,
   suggestInAllMagic,
   type AssetNode,
@@ -633,7 +632,6 @@ export default function App() {
         add: (_: Card, bucket: Bucket) => labTargeting.step(bucket, 1),
         remove: (_: Card, bucket: Bucket) => labTargeting.step(bucket, -1),
         active: true,
-        bindsByDefault: bindsByDefault(labTargeting.type),
       }
     : null;
 

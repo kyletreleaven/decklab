@@ -141,6 +141,13 @@ export interface Tile {
    * at that grain, by construction. A view keys what it draws by it (bug 017).
    */
   key: string;
+  /**
+   * The **display bucket**: what the grain keeps of its counts — the card,
+   * free; its card and recorded printing; or its whole count. What the
+   * tile's stepper adds to and takes from, exactly (`buckets.md` → *A tile
+   * is one bucket at its grain*).
+   */
+  bucket: Bucket;
   /** The printing drawn. */
   card: Card;
   /** True when no bucket names a printing, so `card` is a stand-in. */
@@ -228,9 +235,22 @@ async function tiles(store: Sql, lines: LineRow[], layers: Layer[], by: TileGrai
     const d = drawn.get(key);
     const card = d && cards.get(d.id);
     if (!d || !card) continue; // not in the store: the load would have refused it
+    const l0 = ls[0];
     out.push({
       key,
-      oracleId: ls[0].oracle_id,
+      bucket:
+        by === "line"
+          ? {
+              oracleId: l0.oracle_id,
+              ...(l0.printing_id !== "" && { printingId: l0.printing_id }),
+              ...(l0.finish !== "" && { finish: l0.finish }),
+              attrs: JSON.parse(l0.attrs) as Record<string, unknown>,
+              ...(l0.shown_id !== "" && { shownId: l0.shown_id }),
+            }
+          : by === "printing" && l0.printing_id !== ""
+            ? { oracleId: l0.oracle_id, printingId: l0.printing_id }
+            : { oracleId: l0.oracle_id },
+      oracleId: l0.oracle_id,
       card,
       standIn: d.standIn,
       count: ls.reduce((n, l) => n + l.qty, 0),

@@ -9,6 +9,7 @@ import {
   type Checked,
   deckContents,
   deckList,
+  bucketKey,
   lineContents,
   memberContents,
   sumContents,
@@ -242,6 +243,22 @@ async function exportChecklist(node: AssetNode): Promise<Export> {
   };
 }
 
+/** A right-click add of the other binding: its bucket, and the count holding it where one does. */
+interface Alt {
+  kind: "card" | "printing";
+  bucket: Bucket;
+  held?: { card: Card; count: Count };
+}
+
+/**
+ * Copies of a tile's display bucket itself among its counts: what its `−`
+ * takes from and `→` moves. A Cards tile of only bound copies holds none.
+ */
+function heldExactly(t: Tile): number {
+  const key = bucketKey(t.bucket);
+  return t.buckets.filter((hb) => bucketKey(bucketAt(t, hb)) === key).reduce((n, hb) => n + hb.qty, 0);
+}
+
 /** The one bucket a tile stands for, whole; none when it covers several. */
 function bucketOf(t: Tile): Bucket | null {
   return t.buckets.length === 1 ? bucketAt(t, t.buckets[0]) : null;
@@ -261,9 +278,9 @@ function bucketAt(t: Tile, b: Tile["buckets"][number]): Bucket {
 /**
  * A tile's buttons, which the target's type decides: a list pool takes the
  * bucket in or out (`+`, `×`); a checklist or place counts it (`−`, `+`);
- * and a place, from another place, takes a copy from it (`→`, `←`). A tile
- * covering several buckets cannot say which: greyed, until one is chosen.
- * In a sum, the one bucket's place is the source: copies are only in places.
+ * and a place, from another place, takes a copy from it (`→`, `←`). They act
+ * on the tile's display bucket, exactly, however many counts project into
+ * it. In a sum, the one bucket's place is the source: copies are only in places.
  */
 function TileControls({
   tile,
@@ -282,12 +299,13 @@ function TileControls({
   const from = place ? { id: place.id, type: "place" as const } : source;
   const theirs = activeFor(from, active, !!own);
   if (!own && !theirs) return null;
+  const fromHas = heldExactly(tile);
   return (
     <span className="tile-controls">
       {theirs && (
         <BucketButtons
-          bucket={bucketOf(tile)}
-          several={tile.buckets.length}
+          bucket={tile.bucket}
+          fromHas={fromHas}
           source={from}
           target={theirs}
           named
@@ -296,8 +314,8 @@ function TileControls({
       )}
       {own && (
         <BucketButtons
-          bucket={bucketOf(tile)}
-          several={tile.buckets.length}
+          bucket={tile.bucket}
+          fromHas={fromHas}
           source={from}
           target={own}
           className="tile-set"
@@ -309,33 +327,29 @@ function TileControls({
 
 /**
  * The buttons for one bucket of a source, as the target's type decides —
- * on a tile, or on a bucket's row in the detail. No bucket: greyed, saying
- * the tile covers `several`.
+ * on a tile: its display bucket.
  */
 export function BucketButtons({
   bucket,
-  several = 1,
+  fromHas,
   source,
   target,
   named = false,
   className,
 }: {
-  bucket: Bucket | null;
-  several?: number;
+  bucket: Bucket;
+  /** Copies of `bucket` in the source: what `→` can move. */
+  fromHas: number;
   source: { id: string; type: AssetType };
   target: LabTarget;
   /** Leads with the target's name: active's set, apart from the asset's own. */
   named?: boolean;
   className: string;
 }) {
-  const has = bucket ? target.countOf(bucket) : 0;
+  const has = target.countOf(bucket);
   // Active is the bucket's own asset (`activeFor`): greyed, saying why.
   const itself = named && source.id === target.id;
-  const why = itself
-    ? `Already in ${target.name}`
-    : bucket
-      ? undefined
-      : `In ${several} buckets — select the card and choose one in the detail`;
+  const why = itself ? `Already in ${target.name}` : undefined;
   // Between two places a copy moves; active as the bucket's own place keeps
   // the pair's shape, greyed, rather than turning into a stepper.
   const moving =
@@ -349,14 +363,13 @@ export function BucketButtons({
             label: "←",
             title: `Move one back from ${target.name}`,
             on: has > 0,
-            go: () => target.move(source.id, bucket!, "back"),
+            go: () => target.move(source.id, bucket, "back"),
           },
           {
             label: "→",
             title: `Move one to ${target.name}`,
-            // The tile is one of the source's lines: there is at least one to move.
-            on: true,
-            go: () => target.move(source.id, bucket!, "to"),
+            on: fromHas > 0,
+            go: () => target.move(source.id, bucket, "to"),
           },
         ]
       : target.type === "list pool"
@@ -366,27 +379,32 @@ export function BucketButtons({
                   label: "×",
                   title: `Remove from ${target.name}`,
                   on: true,
-                  go: () => target.step(bucket!, -1),
+                  go: () => target.step(bucket, -1),
                 }
               : {
                   label: "+",
                   title: `Add to ${target.name}`,
                   on: true,
-                  go: () => target.step(bucket!, 1),
+                  go: () => target.step(bucket, 1),
                 },
           ]
         : [
-            {
-              label: "−",
-              title: `One fewer in ${target.name}`,
-              on: has > 0,
-              go: () => target.step(bucket!, -1),
-            },
+            // Only while the target holds the bucket itself: absent, not greyed.
+            ...(has > 0
+              ? [
+                  {
+                    label: "−",
+                    title: `One fewer in ${target.name}`,
+                    on: true,
+                    go: () => target.step(bucket, -1),
+                  },
+                ]
+              : []),
             {
               label: "+",
               title: `One more in ${target.name}`,
               on: true,
-              go: () => target.step(bucket!, 1),
+              go: () => target.step(bucket, 1),
             },
           ];
   return (
@@ -404,7 +422,7 @@ export function BucketButtons({
       {buttons.map((b) => (
         // Title on the wrapper: a disabled button shows no tooltip.
         <span key={b.label} title={why ?? b.title}>
-          <button disabled={itself || !bucket || !b.on} onClick={b.go}>
+          <button disabled={itself || !b.on} onClick={b.go}>
             {b.label}
           </button>
         </span>
@@ -531,6 +549,9 @@ export function AssetView({
     /** The tile's place: what *Find* moves copies into. */
     placeId: string | null;
     count?: { bucket: Bucket; homeId: string };
+    /** The other binding's add, by grain: *Add as card*, *Add as printing*, or *Select…* where held. */
+    alts: Alt[];
+    source?: { id: string; type: AssetType; name: string };
   } | null>(null);
   const closeTileMenu = useCallback(() => setTileMenu(null), []);
   const [shown, setShown] = useState<Record<string, number>>({});
@@ -863,6 +884,30 @@ export function AssetView({
     const place = t.buckets[0].place;
     return { b, id: place?.id ?? s.source.id, type: place ? ("place" as const) : s.source.type };
   };
+  /**
+   * A tile's right-click adds of the other binding, by grain
+   * (docs/inventory/buckets.md → *A tile is one bucket at its grain*): none
+   * at Cards; the card at Printings; the card and the printing at Full
+   * detail. Each the **bare** bucket, into the place itself; where the place
+   * holds it already, selecting its count instead. Not the tile's own bucket.
+   */
+  const altsOf = (t: Tile, s: Section): Alt[] => {
+    const source = s.source;
+    if (!source || source.type !== "place" || t.state === "missing" || tileGrain === "card") return [];
+    const card: Bucket = { oracleId: t.oracleId };
+    const printing: Bucket = { oracleId: t.oracleId, printingId: t.bucket.printingId ?? t.card.id };
+    const wanted: [Alt["kind"], Bucket][] = tileGrain === "printing" ? [["card", card]] : [["card", card], ["printing", printing]];
+    return wanted
+      .filter(([, b]) => bucketKey(b) !== bucketKey(t.bucket))
+      .map(([kind, bucket]) => {
+        const key = bucketKey(bucket);
+        for (const other of s.tiles)
+          for (const hb of other.buckets)
+            if (bucketKey(bucketAt(other, hb)) === key)
+              return { kind, bucket, held: { card: other.card, count: { bucket, homeId: hb.place?.id ?? source.id } } };
+        return { kind, bucket };
+      });
+  };
   /** The counts a tile is, each with its place: none for a missing card, or outside a source. */
   const countsOf = (t: Tile, s: Section): Count[] =>
     !s.source || t.state === "missing"
@@ -922,7 +967,8 @@ export function AssetView({
         if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", counts);
       }}
       onContextMenu={(e) => {
-        if (!onFind && !(h && targetRefusal)) return;
+        const alts = altsOf(t, s);
+        if (!onFind && !(h && targetRefusal) && !alts.length) return;
         e.preventDefault();
         setTileMenu({
           x: e.clientX,
@@ -930,6 +976,8 @@ export function AssetView({
           card: t.card,
           placeId: h?.id ?? s.source?.id ?? null,
           ...(h && { count: { bucket: h.b, homeId: h.id } }),
+          alts,
+          ...(s.source && { source: s.source }),
         });
       }}
       onMouseEnter={() => onHoverCard?.(t.card)}
@@ -997,7 +1045,7 @@ export function AssetView({
           // the goal asks for and none is held of can be added, from nothing.
           own={
             editsItself(s.source.type) && (lackingGoal(t) || !(s.source.type === "place" && t.state === "missing"))
-              ? selfTarget(s.source, () => (lackingGoal(t) ? 0 : t.count))
+              ? selfTarget(s.source, () => (lackingGoal(t) ? 0 : heldExactly(t)))
               : null
           }
           active={t.state === "missing" ? null : target}
@@ -1158,6 +1206,32 @@ export function AssetView({
   // A tile's right-click menu, in either layout: alone, or All Magic behind (bug 015).
   const tileMenuEl = tileMenu ? (
     <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
+      {tileMenu.source &&
+        tileMenu.alts.map(({ kind, bucket, held }) => {
+          const source = tileMenu.source!;
+          return (
+            <button
+              key={kind}
+              role="menuitem"
+              title={
+                held
+                  ? `${source.name} has the ${kind} already: select its count`
+                  : kind === "card"
+                    ? `Add one to ${source.name}, any printing`
+                    : `Add one to ${source.name}, this printing, nothing else said`
+              }
+              onClick={() => {
+                if (held) {
+                  onSelect(held.card);
+                  onSelectLines?.(source, bucket.oracleId, false, [held.count]);
+                } else selfTarget(source, () => 0).step(bucket, 1);
+                setTileMenu(null);
+              }}
+            >
+              {held ? `Select ${kind}` : `Add as ${kind}`}
+            </button>
+          );
+        })}
       {onFind && (
         <button
           role="menuitem"

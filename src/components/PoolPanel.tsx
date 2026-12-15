@@ -105,11 +105,6 @@ export interface PoolDestination {
   remove: (card: Card, bucket: Bucket) => void;
   /** The lab's active asset: its buttons drawn as active's, named. */
   active?: boolean;
-  /**
-   * Whether `+` adds a printing by default, the pin's starting state: a
-   * place binds, a checklist or pool does not (`bindsByDefault`).
-   */
-  bindsByDefault?: boolean;
 }
 
 /**
@@ -347,9 +342,6 @@ export function PoolPanel({
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const [layout, setLayout] = useRetained<"wall" | "list">(stateKey, "layout", "wall");
   const [chosenGrain, setGrain] = useRetained<ViewGrain>(stateKey, "grain", "cards");
-  // Show beside: All Magic's candidate drawn after the asset's copies, not
-  // evicted by them (docs/inventory/buckets.md → *Candidates*).
-  const [beside, setBeside] = useRetained<boolean>(stateKey, "beside", false);
   /** What this pane is showing, by name. */
   const sourceName = source.kind === "collection" ? source.name : UNIVERSE_NAME;
 
@@ -747,37 +739,26 @@ export function PoolPanel({
    * and whether the card is already in it. Everything here is binding handlers.
    */
   /**
-   * The pin on an All Magic tile at Cards: whether `+` adds the printing
-   * drawn, bound, or the card, free (docs/inventory/buckets.md → *Managing
-   * printings and binding*). Starts at the destination's default, a card's
-   * click overriding it; view state, kept while the panel is.
-   */
-  const [pins, setPins] = useState<Record<string, boolean>>({});
-  const pinDefault = !!(destination ?? active)?.bindsByDefault;
-  const offersPin = grain === "cards" && !!(destination?.heldAt ?? active?.heldAt);
-  const pinned = (oracleId: string) => pins[oracleId] ?? pinDefault;
-
-  /**
-   * The bucket a tile stands for: at Cards grain the card, any printing — or,
-   * pinned, the printing drawn; at Printings grain that printing. The
-   * source's to say, not the destination's. Free adds no suggestion: the
-   * card is drawn as All Magic suggests anyway.
+   * The bucket a tile is, and adds: at Cards the card, free; at Printings
+   * that printing, bound (docs/inventory/buckets.md → *A tile is one bucket
+   * at its grain*). Free adds no suggestion: the card is drawn as All Magic
+   * draws it anyway.
    */
   const bucketOf = (card: Card): Bucket =>
-    grain === "printings" || (offersPin && pinned(card.oracleId))
-      ? { oracleId: card.oracleId, printingId: card.id }
-      : { oracleId: card.oracleId };
+    grain === "printings" ? { oracleId: card.oracleId, printingId: card.id } : { oracleId: card.oracleId };
 
   /** What a destination holds of a tile: by bucket where it says, else by printing. */
-  const heldIn = (card: Card, dest: PoolDestination | null = destination) =>
-    dest?.heldAt?.(bucketOf(card)) ?? dest?.quantities[card.id] ?? 0;
+  const heldIn = (card: Card, dest: PoolDestination | null = destination, bucket = bucketOf(card)) =>
+    dest?.heldAt?.(bucket) ?? dest?.quantities[card.id] ?? 0;
 
-  function stepperFor(row: Row, dest: PoolDestination | null): Stepper | null {
+  /** A row's stepper for `dest`; `as`, another bucket than the row's own: the any-printing tile. */
+  function stepperFor(row: Row, dest: PoolDestination | null, as?: Bucket): Stepper | null {
     if (!dest) return null;
+    const bucket = as ?? bucketOf(row.card);
     // From the destination, which App refreshes on every write — never from the
     // row, whose entry is frozen at fetch time and would keep claiming to be
     // held after a removal.
-    const held = heldIn(row.card, dest);
+    const held = heldIn(row.card, dest, bucket);
     const kind = dest.quantityKind ?? "natural";
 
     const which = stepperCase({ destinationKind: kind, inDestination: held });
@@ -786,7 +767,7 @@ export function PoolPanel({
     const controls = STEPPER_CONTROLS[which];
     // Editable as an entry only when this pane presents the collection it
     // belongs to; otherwise the card goes through the destination.
-    const entry = dest === destination && row.kind === "item" && manage && held > 0 ? row.item : null;
+    const entry = !as && dest === destination && row.kind === "item" && manage && held > 0 ? row.item : null;
 
     return {
       name: dest.name,
@@ -797,13 +778,13 @@ export function PoolPanel({
         ? null
         : entry
           ? () => manage!.onSetItemQuantity(entry, entry.quantity - 1)
-          : () => dest.remove(row.card, bucketOf(row.card)),
-      inc: !controls.inc ? null : () => dest.add(row.card, bucketOf(row.card)),
+          : () => dest.remove(row.card, bucket),
+      inc: !controls.inc ? null : () => dest.add(row.card, bucket),
       drop: !controls.drop
         ? null
         : entry
           ? () => manage!.onRemoveItem(entry)
-          : () => dest.remove(row.card, bucketOf(row.card)),
+          : () => dest.remove(row.card, bucket),
     };
   }
 
@@ -811,13 +792,129 @@ export function PoolPanel({
    * A row's sets of buttons: the `active` prop's first, named and counted —
    * the tile's badge is the destination's — then the destination's own.
    */
-  const steppersFor = (row: Row): (Stepper & { beside: boolean })[] =>
+  const steppersFor = (row: Row, as?: Bucket): (Stepper & { beside: boolean })[] =>
     [
-      { s: stepperFor(row, active), beside: true },
-      { s: stepperFor(row, destination), beside: false },
+      { s: stepperFor(row, active, as), beside: true },
+      { s: stepperFor(row, destination, as), beside: false },
     ]
       .filter(({ s }) => !!s && !!(s.dec || s.inc || s.drop))
       .map(({ s, beside }) => ({ ...s!, beside }));
+
+  /**
+   * All Magic's tile for a row: a candidate, its buttons the destination's.
+   * `anyPrinting`, the card's **any-printing tile** at Printings instead —
+   * the card, free, drawn as All Magic draws it (docs/inventory/buckets.md →
+   * *The any-printing tile*).
+   */
+  const candidate = (row: Row, anyPrinting = false) => {
+      const card = anyPrinting ? (activePrintings?.[row.card.oracleId] ?? row.card) : row.card;
+      const as: Bucket | undefined = anyPrinting ? { oracleId: card.oracleId } : undefined;
+      const dimmed = behind ? true : isDimmed(card.oracleId, lit ? inCollection : null, showNotIn);
+      // At printing grain the count is what you hold in *this* row; at
+      // oracle grain it is what the destination holds of that card.
+      // The entry's own count, since `quantities` sums a printing's
+      // finishes and would show a foil and a nonfoil the same total. But
+      // suppressed once the destination no longer holds it, so a removed
+      // card drops its badge without the list being refetched.
+      const count = heldIn(card, destination, as);
+      const steps = steppersFor(row, as);
+      // Double-click adds through the own set where there is one.
+      const step = steps[steps.length - 1];
+      return (
+        <div
+          key={anyPrinting ? `any:${card.oracleId}` : row.key}
+          className={[
+            "card-tile",
+            // Drawn as an asset's free tile is: a stand-in, any printing.
+            anyPrinting && "any-printing stand-in",
+            selectedId === card.id && !anyPrinting ? "selected" : "",
+            // Arena's convention: cards outside the active collection
+            // stay visible but recede.
+            dimmed ? "dim" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          onClick={() => onSelect(card, { fixed: grain === "printings" && !anyPrinting })}
+          onMouseEnter={() => onHoverCard?.(card)}
+          onMouseLeave={() => onHoverCard?.(null)}
+          onDoubleClick={() => step?.inc?.()}
+          title={[
+            card.name,
+            anyPrinting && "any printing",
+            dimmed && `not in ${behind?.name ?? lit!.name}`,
+            dimmed && lacks(card.oracleId) !== undefined && `${goal!.name} asks for ${lacks(card.oracleId)}; none here`,
+            // Double-click adds, which is otherwise undiscoverable — and
+            // where it lands is exactly the thing that differs between
+            // this grid and the card panel.
+            step?.inc && `double-click to add to ${step.name}`,
+          ]
+            .filter(Boolean)
+            .join(" — ")}
+        >
+          <CardImage card={card} size="small" />
+          {anyPrinting && <span className="stand-in-badge">any printing</span>}
+          {/* Whichever of the three exist. A counted destination offers
+              `− +`; a binary one offers `×` on a member and `+` on a
+              non-member, since membership has no states between. */}
+          {steps.length > 0 && (
+            <span
+              className="tile-controls"
+              onClick={(e) => e.stopPropagation()}
+            >
+            {steps.map((s) => (
+            <span key={s.beside ? "beside" : "own"} className={s.active ? "tile-set tile-active" : "tile-set"}>
+              {s.active && (
+                <span className="target-name" title={s.name}>{s.name}</span>
+              )}
+              {/* Its own count: the tile's badge is the destination's. */}
+              {s.beside && active?.quantityKind !== "binary" && (
+                <span className="target-count" title={`${s.held} in ${s.name}`}>
+                  {s.held}
+                </span>
+              )}
+              {s.dec && (
+                <button
+                  title={`Remove one from ${s.name}`}
+                  onClick={s.dec}
+                  disabled={!s.held}
+                >
+                  −
+                </button>
+              )}
+              {s.inc && (
+                <button title={`Add to ${s.name}`} onClick={s.inc}>
+                  +
+                </button>
+              )}
+              {/* Only where it is the *only* edit. Alongside a stepper
+                  this is a shortcut for stepping to zero, and the wall is
+                  too dense to carry a third button for that — the list
+                  offers it there instead. */}
+              {s.drop && s.dropOnWall && (
+                <button
+                  title={`Remove from ${s.name}`}
+                  onClick={s.drop}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+            ))}
+            </span>
+          )}
+          {/* How many are already in the destination — distinct from the
+              dimming, which is about the active collection. */}
+          {counts && count > 0 && <span className="qty-badge">{count}×</span>}
+          {/* The goal drawn: a card it asks for and the asset lacks. */}
+          {dimmed && lacks(card.oracleId) !== undefined && (
+            <span className="qty-badge goal-unmet">0/{lacks(card.oracleId)}</span>
+          )}
+          {row.kind === "item" && row.item.finish !== "nonfoil" && (
+            <span className="finish-badge">{row.item.finish}</span>
+          )}
+        </div>
+      );
+  };
 
   async function loadMore() {
     const next = shown + PAGE;
@@ -1105,15 +1202,6 @@ export function PoolPanel({
             Show goal
           </label>
         )}
-        {behind && (
-          <label
-            className="toggle"
-            title={`Keep All Magic's card beside ${behind.name}'s copies of it, so another printing can be added`}
-          >
-            <input type="checkbox" checked={beside} onChange={(e) => setBeside(e.target.checked)} />
-            Show beside
-          </label>
-        )}
 
         {/* Narrows the drawn set to what you own. Offered by the deck pool,
             where you build from your cards; not by the collection pool, where
@@ -1213,134 +1301,19 @@ export function PoolPanel({
             if (inFront) {
               if (grain === "cards") {
                 const own = inFront.get(card.oracleId);
-                // Show beside: the copies, then All Magic's candidate after them.
-                if (own && !beside) return own;
-                if (own) lead.push(...own);
+                if (own) return own;
               } else {
                 if (!led.has(card.oracleId)) {
                   led.add(card.oracleId);
-                  lead.push(...(inFront.get(`${card.oracleId}|`) ?? []));
+                  // The card's free count leads its printings: the asset's, or
+                  // All Magic's any-printing tile where the asset has none.
+                  lead.push(...(inFront.get(`${card.oracleId}|`) ?? [candidate(row, true)]));
                 }
                 const own = inFront.get(`${card.oracleId}|${card.id}`);
-                if (own && !beside) return [...lead, ...own];
-                if (own) lead.push(...own);
+                if (own) return [...lead, ...own];
               }
             }
-            const dimmed = behind ? true : isDimmed(card.oracleId, lit ? inCollection : null, showNotIn);
-            // At printing grain the count is what you hold in *this* row; at
-            // oracle grain it is what the destination holds of that card.
-            // The entry's own count, since `quantities` sums a printing's
-            // finishes and would show a foil and a nonfoil the same total. But
-            // suppressed once the destination no longer holds it, so a removed
-            // card drops its badge without the list being refetched.
-            const count = heldIn(card);
-            const steps = steppersFor(row);
-            // Double-click adds through the own set where there is one.
-            const step = steps[steps.length - 1];
-            return [
-              ...lead,
-              <div
-                key={row.key}
-                className={[
-                  "card-tile",
-                  selectedId === card.id ? "selected" : "",
-                  // Arena's convention: cards outside the active collection
-                  // stay visible but recede.
-                  dimmed ? "dim" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                onClick={() => onSelect(card, { fixed: grain === "printings" })}
-                onMouseEnter={() => onHoverCard?.(card)}
-                onMouseLeave={() => onHoverCard?.(null)}
-                onDoubleClick={() => step?.inc?.()}
-                title={[
-                  card.name,
-                  dimmed && `not in ${behind?.name ?? lit!.name}`,
-                  dimmed && lacks(card.oracleId) !== undefined && `${goal!.name} asks for ${lacks(card.oracleId)}; none here`,
-                  // Double-click adds, which is otherwise undiscoverable — and
-                  // where it lands is exactly the thing that differs between
-                  // this grid and the card panel.
-                  step?.inc && `double-click to add to ${step.name}`,
-                ]
-                  .filter(Boolean)
-                  .join(" — ")}
-              >
-                <CardImage card={card} size="small" />
-                {/* Whichever of the three exist. A counted destination offers
-                    `− +`; a binary one offers `×` on a member and `+` on a
-                    non-member, since membership has no states between. */}
-                {steps.length > 0 && (
-                  <span
-                    className="tile-controls"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                  {offersPin && (
-                    <button
-                      className={`tile-pin ${pinned(card.oracleId) ? "bound" : "free"}`}
-                      title={
-                        pinned(card.oracleId)
-                          ? `+ adds ${card.setCode.toUpperCase()} ${card.collectorNumber}: click to add any printing`
-                          : "+ adds the card, any printing: click to add the printing shown"
-                      }
-                      onClick={() => setPins((p) => ({ ...p, [card.oracleId]: !pinned(card.oracleId) }))}
-                    >
-                      📌
-                    </button>
-                  )}
-                  {steps.map((s) => (
-                  <span key={s.beside ? "beside" : "own"} className={s.active ? "tile-set tile-active" : "tile-set"}>
-                    {s.active && (
-                      <span className="target-name" title={s.name}>{s.name}</span>
-                    )}
-                    {/* Its own count: the tile's badge is the destination's. */}
-                    {s.beside && active?.quantityKind !== "binary" && (
-                      <span className="target-count" title={`${s.held} in ${s.name}`}>
-                        {s.held}
-                      </span>
-                    )}
-                    {s.dec && (
-                      <button
-                        title={`Remove one from ${s.name}`}
-                        onClick={s.dec}
-                        disabled={!s.held}
-                      >
-                        −
-                      </button>
-                    )}
-                    {s.inc && (
-                      <button title={`Add to ${s.name}`} onClick={s.inc}>
-                        +
-                      </button>
-                    )}
-                    {/* Only where it is the *only* edit. Alongside a stepper
-                        this is a shortcut for stepping to zero, and the wall is
-                        too dense to carry a third button for that — the list
-                        offers it there instead. */}
-                    {s.drop && s.dropOnWall && (
-                      <button
-                        title={`Remove from ${s.name}`}
-                        onClick={s.drop}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </span>
-                  ))}
-                  </span>
-                )}
-                {/* How many are already in the destination — distinct from the
-                    dimming, which is about the active collection. */}
-                {counts && count > 0 && <span className="qty-badge">{count}×</span>}
-                {/* The goal drawn: a card it asks for and the asset lacks. */}
-                {dimmed && lacks(card.oracleId) !== undefined && (
-                  <span className="qty-badge goal-unmet">0/{lacks(card.oracleId)}</span>
-                )}
-                {row.kind === "item" && row.item.finish !== "nonfoil" && (
-                  <span className="finish-badge">{row.item.finish}</span>
-                )}
-              </div>,
-            ];
+            return [...lead, candidate(row)];
           })}
         </div>
         </div>
