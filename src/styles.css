@@ -2009,10 +2009,13 @@ a.external:hover {
   opacity: 0.8;
 }
 
+/* In the middle of the art, where it is seen: the art is not the copies'. */
 .stand-in-badge {
   position: absolute;
-  bottom: 6px;
-  left: 6px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.8);
