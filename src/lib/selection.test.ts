@@ -72,6 +72,15 @@ describe("selection", () => {
     expect([s.at, s.fields, s.bound]).toEqual([null, null, null]);
   });
 
+  it("dropping the source: ∞, the target kept as staged", () => {
+    const target = { bucket: { oracleId: "o", printingId: "m11", finish: "foil" }, card: m11 };
+    const s = selection(busy(), { type: "unsource", target });
+    expect(s.lines?.from).toBeNull();
+    expect(s.target).toEqual(target);
+    expect(s.card).toBe(m11);
+    expect([s.at, s.fields, s.bound, s.crossing]).toEqual([null, null, null, undefined]);
+  });
+
   it("Set of all of it: the selection follows to the target", () => {
     const to = { oracleId: "o", shownId: "m11" };
     const s = selection(busy(), { type: "moved", card: m11, bucket: to, homeId: "binder" });

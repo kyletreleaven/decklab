@@ -82,6 +82,8 @@ export type SelectionAction =
   | { type: "target"; bucket: Bucket; card: Card }
   /** Source and target exchanged: `from`, the target as it would be, is the source, drawn as `card`. */
   | { type: "swap"; from: Count; card: Card }
+  /** The source dropped: ∞, the target kept as staged, `card` drawing it. */
+  | { type: "unsource"; target: { bucket: Bucket; card: Card } }
   /** Set committed all of the source: the selection follows it. */
   | { type: "moved"; card: Card; bucket: Bucket; homeId: string }
   /** Reset, or Set of a split: everything staged dropped, the selection where it was. */
@@ -127,6 +129,9 @@ export function selection(s: Selection, a: SelectionAction): Selection {
         crossing: s.crossing === undefined ? undefined : -s.crossing,
       };
     }
+    case "unsource":
+      if (!s.lines?.from) return s;
+      return { ...s, ...UNSTAGED, card: a.target.card, lines: { ...s.lines, from: null }, target: a.target };
     case "moved":
       return {
         ...s,

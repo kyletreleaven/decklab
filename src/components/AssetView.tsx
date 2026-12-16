@@ -1186,6 +1186,10 @@ export function AssetView({
         {renderBehind!({
           name: node.name,
           present: new Set(front.cards.map((t) => t.oracleId)),
+          // A checklist or pool: a tile a count, whatever the grain.
+          grain: offersFull ? grain : "full",
+          onGrain: setGrain,
+          printingsHeld: new Set(front.printings.filter((t) => t.bucket.printingId).map((t) => `${t.oracleId}|${t.bucket.printingId}`)),
           offersFull,
           tilesAt: (at) => {
             const m = new Map<string, ReactNode[]>();

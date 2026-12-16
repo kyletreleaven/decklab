@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { LAB_CHANGED } from "../api/bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -366,21 +366,29 @@ describe("AssetView", () => {
 });
 
 describe("AssetView with All Magic behind", () => {
-  it("at Printings, the card's free count leads its printings: All Magic's any-printing tile until the asset has one", async () => {
+  /** A layer's grain: the asset's group, or All Magic's. */
+  const layer = (group: string, label: "Cards" | "Printings" | "Full detail") =>
+    fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name: label }));
+  /** The wall as names and sets: Green's tiles say "in Green" by their badge. */
+  const wall = () => tiles().map((t) => `${t.title.split("\n")[0].split(" — ")[0]}${t.classList.contains("dim") ? "" : " (Green)"}`);
+
+  it("each layer draws at its own grain: All Magic at Printings is the gap view, no any-printing tile", async () => {
     render(<Behind node={green} />);
-    await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
-    grain("Printings");
-    // Bolt: any printing (All Magic's), Green's M10, 2X2 (All Magic's); Shock: any
-    // printing, M19 (All Magic's).
-    await waitFor(() => expect(tiles()).toHaveLength(5));
-    const first = tiles()[0];
-    expect(first.classList.contains("any-printing")).toBe(true);
-    expect(first.title).toContain("any printing");
-    // + on it adds the card, free; Green's free tile then takes its slot.
-    fireEvent.click([...first.querySelectorAll("button")].find((b) => b.textContent === "+")!);
-    await waitFor(() => expect(tiles()[0].classList.contains("any-printing")).toBe(false));
-    expect(tiles()).toHaveLength(5);
-    expect(tiles()[0].title).toContain("printing not recorded");
+    // Both at Cards: Green's Bolt, All Magic's Shock.
+    await waitFor(() => expect(tiles()).toHaveLength(2));
+    // All Magic at Printings, Green at Cards: Green's Bolt leads, then the
+    // printing it lacks (2X2; M10 it holds); Shock's M19.
+    layer("All Magic's grain", "Printings");
+    await waitFor(() => expect(tiles()).toHaveLength(3));
+    expect(wall()).toEqual(["Lightning Bolt (Green)", "Lightning Bolt", "Shock"]);
+    expect(document.querySelector(".any-printing")).toBeNull();
+    // Both at Printings: Green's M10 in its printing's place, 2X2 a candidate.
+    layer("Green's grain", "Printings");
+    await waitFor(() => expect(tiles()).toHaveLength(3));
+    // All Magic at Cards, Green at Printings: Bolt is Green's, Shock All Magic's.
+    layer("All Magic's grain", "Cards");
+    await waitFor(() => expect(tiles()).toHaveLength(2));
+    expect(wall()).toEqual(["Lightning Bolt (Green)", "Shock"]);
   });
 
   it("All Magic's tiles have no pin, and there is no Show beside", async () => {

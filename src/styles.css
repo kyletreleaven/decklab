@@ -1178,6 +1178,19 @@ a.external:hover {
   color: var(--text);
 }
 
+/* Whose grain: the asset's, or All Magic's behind it. */
+.segmented-label {
+  align-self: center;
+  padding: 0 8px;
+  border-right: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 11px;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- filter bar ---------- */
 
 .filter-bar {
@@ -1375,12 +1388,8 @@ a.external:hover {
 }
 
 /* Peek and swap, beside the source's number. */
-.count-source {
-  display: flex;
-  align-items: center;
+.art-preview-row.count-source {
   gap: 2px;
-  padding-right: 6px;
-  border-right: 1px solid var(--border-strong);
 }
 
 .art-preview .count-source button {
@@ -1405,14 +1414,27 @@ a.external:hover {
 .art-preview {
   position: absolute;
   left: 50%;
-  top: 8px;
+  /* Below the corners: the carousel's pin left, the flip right. */
+  top: 42px;
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  width: max-content;
   padding: 4px 6px;
-  border-radius: 999px;
+  border-radius: 14px;
   background: rgba(0, 0, 0, 0.8);
   border: 1px solid var(--accent);
+}
+
+/* A row of it: the move — slider, Set, Reset — then the source's controls. */
+.art-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .art-preview button {

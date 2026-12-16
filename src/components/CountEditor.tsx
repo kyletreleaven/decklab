@@ -76,8 +76,10 @@ export function CountOverlay({
   onCross,
   onPeek,
   onSwap,
+  onDrop,
   set,
   onSet,
+  staged,
   onReset,
 }: {
   /** Absent: nothing to split — the target is the source, or one copy and none held. */
@@ -88,29 +90,20 @@ export function CountOverlay({
   onPeek?: (on: boolean) => void;
   /** Source and target exchanged. Absent where it cannot be: from ∞, or no move to scope. */
   onSwap?: () => void;
+  /** The source dropped, ∞ instead, the target kept. Absent from ∞. */
+  onDrop?: () => void;
   /** Set's state: disabled, and why, or what it will do. */
   set: { disabled: boolean; title: string };
   onSet: () => void;
+  /** Anything staged, for Reset to drop. */
+  staged: boolean;
   onReset: () => void;
 }) {
   const endless = !!transfer && !Number.isFinite(transfer.left);
   return (
     <div className="art-preview">
-      {(onPeek || onSwap) && (
-        <span className="count-source">
-          <button
-            title={onPeek ? "Peek: the source, while hovered" : "From ∞: nothing to draw"}
-            disabled={!onPeek}
-            onMouseEnter={() => onPeek?.(true)}
-            onMouseLeave={() => onPeek?.(false)}
-          >
-            🔍
-          </button>
-          <button title={onSwap ? "Swap source and target" : "Nothing to swap"} disabled={!onSwap} onClick={onSwap}>
-            ⇄
-          </button>
-        </span>
-      )}
+      {/* The move on one row, the source's controls on the next. */}
+      <div className="art-preview-row">
       {transfer && (
         <span className="count-transfer">
           <button title="All stay as they are" disabled={transfer.right === 0} onClick={() => onCross(-Infinity)}>
@@ -137,9 +130,28 @@ export function CountOverlay({
           Set
         </button>
       </span>
-      <button title="Drop everything staged: back to the tile's own" onClick={onReset}>
+      <button title={staged ? "Drop everything staged: back to the tile's own" : "Nothing staged"} disabled={!staged} onClick={onReset}>
         Reset
       </button>
+      </div>
+      {(onPeek || onSwap || onDrop) && (
+        <div className="art-preview-row count-source">
+          <button
+            title={onPeek ? "Peek: the source, while hovered" : "From ∞: nothing to draw"}
+            disabled={!onPeek}
+            onMouseEnter={() => onPeek?.(true)}
+            onMouseLeave={() => onPeek?.(false)}
+          >
+            🔍
+          </button>
+          <button title={onSwap ? "Swap source and target" : "Nothing to swap"} disabled={!onSwap} onClick={onSwap}>
+            ⇄
+          </button>
+          <button title={onDrop ? "Drop the source: add from ∞ instead" : "From ∞ already"} disabled={!onDrop} onClick={onDrop}>
+            ∞
+          </button>
+        </div>
+      )}
     </div>
   );
 }

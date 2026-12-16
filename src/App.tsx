@@ -1660,17 +1660,20 @@ export default function App() {
                 why={e.why}
                 onToggle={() => e.home && void stepBucket(e.home, e.to, e.held > 0 ? -1 : 1).catch((err) => setError(String(err)))}
               />
-            ) : staged ? (
+            ) : (
+              // Always, while the editor is live: the source's controls are wanted before anything is staged.
               <CountOverlay
                 transfer={!e.same && e.fromQty + e.held > 1 ? e.split : undefined}
                 onCross={(crossing) => dispatch({ type: "cross", crossing })}
                 onPeek={e.from ? setPeeking : undefined}
                 onSwap={e.from && e.home && !e.why && !e.same ? swap : undefined}
+                onDrop={e.from ? () => dispatch({ type: "unsource", target: { bucket: e.to, card: e.shown } }) : undefined}
                 set={set}
                 onSet={setStaged}
+                staged={staged}
                 onReset={() => dispatch({ type: "reset" })}
               />
-            ) : null,
+            ),
             pin: (
               <button
                 className={`carousel-pin ${binds ? "bound" : "free"}`}

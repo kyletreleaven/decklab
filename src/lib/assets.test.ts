@@ -201,10 +201,10 @@ describe("the lab's assets, for display", () => {
   it("keys each tile by what it is at its grain: never two alike (bug 017)", async () => {
     const red = await find("Binders/Red");
     const at = (bucket: Parameters<typeof bucketKey>[0]) => ({ assetId: red, bucket });
-    // M10 as two counts, NM and LP; the free copies as two, one suggesting 2X2.
+    // M10 as two counts, NM and LP; the free copies as two, one foil.
     const m10 = { oracleId: "bolt", printingId: "bolt-m10" };
     await moveLines(sqlOver(db), sqlOver(cards), at(m10), at({ ...m10, attrs: { condition: "LP" } }), 1);
-    await moveLines(sqlOver(db), sqlOver(cards), at({ oracleId: "bolt", printingId: "bolt-2x2" }), at({ oracleId: "bolt", shownId: "bolt-2x2" }), 1);
+    await moveLines(sqlOver(db), sqlOver(cards), at({ oracleId: "bolt", printingId: "bolt-2x2" }), at({ oracleId: "bolt", finish: "foil" }), 1);
     for (const by of ["card", "printing", "line"] as const) {
       const tiles = (await lineContents(sqlOver(db), sqlOver(cards), red, { by })).filter((t) => t.oracleId === "bolt");
       expect(new Set(tiles.map((t) => t.key)).size, by).toBe(tiles.length);
@@ -478,45 +478,56 @@ describe("the lab's assets, for display", () => {
     await expect(found("s:")).rejects.toThrow();
   });
 
-  it("draws a line's suggestion over Scryfall's pick, still as a stand-in, and steps that line alone", async () => {
-    const box = await createAsset(sqlOver(db), "root", "place", { name: "Box" });
-    db.exec(`INSERT INTO lines (asset_id, oracle_id, shown_id, qty) VALUES ('${box}', 'sol', 'sol-c21', 2), ('${box}', 'sol', '', 1)`);
-    const [tile] = await lineContents(sqlOver(db), sqlOver(cards), box);
+  it("draws a goal's suggestion over Scryfall's pick, still as a stand-in, and steps that line alone", async () => {
+    const wants = await createAsset(sqlOver(db), "root", "checklist", { name: "Wants" });
+    db.exec(`INSERT INTO lines (asset_id, oracle_id, shown_id, qty) VALUES ('${wants}', 'sol', 'sol-c21', 2), ('${wants}', 'sol', '', 1)`);
+    const [tile] = await lineContents(sqlOver(db), sqlOver(cards), wants);
     expect([tile.card.id, tile.standIn, tile.count]).toEqual(["sol-c21", true, 3]);
     expect(tile.buckets.map((b) => b.shownId)).toEqual(expect.arrayContaining(["sol-c21", undefined]));
 
     const suggested = { oracleId: "sol", shownId: "sol-c21", attrs: {} };
-    await stepLine(sqlOver(db), box, suggested, 1);
-    await stepLine(sqlOver(db), box, { oracleId: "sol", attrs: {} }, -1);
-    expect(db.prepare(`SELECT shown_id, qty FROM lines WHERE asset_id = ? ORDER BY shown_id`).all(box)).toEqual([
+    await stepLine(sqlOver(db), wants, suggested, 1);
+    await stepLine(sqlOver(db), wants, { oracleId: "sol", attrs: {} }, -1);
+    expect(db.prepare(`SELECT shown_id, qty FROM lines WHERE asset_id = ? ORDER BY shown_id`).all(wants)).toEqual([
       { shown_id: "sol-c21", qty: 3 },
     ]);
     // Never beside a printing, and only of its own card.
-    await expect(moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: suggested }, { assetId: box, bucket: { ...suggested, printingId: "sol-cmr" } }, 1)).rejects.toThrow(
+    await expect(moveLines(sqlOver(db), sqlOver(cards), { assetId: wants, bucket: suggested }, { assetId: wants, bucket: { ...suggested, printingId: "sol-cmr" } }, 1)).rejects.toThrow(
       /names its printing or suggests one/,
     );
-    await expect(moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: suggested }, { assetId: box, bucket: { ...suggested, shownId: "bolt-m10" } }, 1)).rejects.toThrow(
+    await expect(moveLines(sqlOver(db), sqlOver(cards), { assetId: wants, bucket: suggested }, { assetId: wants, bucket: { ...suggested, shownId: "bolt-m10" } }, 1)).rejects.toThrow(
       /another card/,
     );
   });
 
-  it("binds and frees a count, and Sets its printing, by moving it whole", async () => {
+  it("a place's suggestions are not used: read as the bare card, taken as it, never written", async () => {
     const box = await createAsset(sqlOver(db), "root", "place", { name: "Box" });
-    db.exec(`INSERT INTO lines (asset_id, oracle_id, shown_id, qty) VALUES ('${box}', 'sol', 'sol-c21', 2)`);
-    db.exec(`INSERT INTO lines (asset_id, oracle_id, printing_id, qty) VALUES ('${box}', 'sol', 'sol-cmr', 1)`);
+    // Two free counts differing only by a suggestion, from before: place1's Bolt.
+    db.exec(`INSERT INTO lines (asset_id, oracle_id, shown_id, qty) VALUES ('${box}', 'sol', 'sol-c21', 1), ('${box}', 'sol', 'sol-cmr', 3)`);
     const rows = () => db.prepare("SELECT printing_id, shown_id, qty FROM lines WHERE asset_id = ? ORDER BY printing_id, shown_id").all(box);
-    const free = { oracleId: "sol", shownId: "sol-c21", attrs: {} };
+    // One bucket, the card free, drawn as no suggestion would: not C21's.
+    const [tile] = await lineContents(sqlOver(db), sqlOver(cards), box, { by: "line" });
+    expect(tile.buckets).toEqual([expect.objectContaining({ qty: 4 })]);
+    expect(tile.buckets[0].shownId).toBeUndefined();
+    expect((await bucketsOf(sqlOver(db), { id: box, type: "place" }, "sol")).map((r) => [r.bucket.shownId, r.qty])).toEqual([[undefined, 4]]);
 
-    // Into another suggestion: the count stays free.
-    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: free }, { assetId: box, bucket: { ...free, shownId: "sol-cmr" } }, 2);
+    // + adds the bare card; a suggestion asked for is not written.
+    await stepLine(sqlOver(db), box, { oracleId: "sol", shownId: "sol-c21", attrs: {} }, 1);
     expect(rows()).toEqual([
-      { printing_id: "", shown_id: "sol-cmr", qty: 2 },
-      { printing_id: "sol-cmr", shown_id: "", qty: 1 },
+      { printing_id: "", shown_id: "", qty: 1 },
+      { printing_id: "", shown_id: "sol-c21", qty: 1 },
+      { printing_id: "", shown_id: "sol-cmr", qty: 3 },
     ]);
-    // Into the printing, bound: it joins the count already of that printing.
-    const now = { oracleId: "sol", shownId: "sol-cmr", attrs: {} };
-    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: now }, { assetId: box, bucket: { oracleId: "sol", printingId: "sol-cmr", attrs: {} } }, 2);
-    expect(rows()).toEqual([{ printing_id: "sol-cmr", shown_id: "", qty: 3 }]);
+    // Binding 4 of the 5 takes the bare one first, then the suggested ones.
+    const free = { oracleId: "sol", attrs: {} };
+    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: free }, { assetId: box, bucket: { oracleId: "sol", printingId: "sol-cmr", attrs: {} } }, 4);
+    expect(rows()).toEqual([
+      { printing_id: "", shown_id: "sol-cmr", qty: 1 },
+      { printing_id: "sol-cmr", shown_id: "", qty: 4 },
+    ]);
+    await expect(moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: free }, { assetId: box, bucket: { oracleId: "sol", printingId: "sol-c21", attrs: {} } }, 2)).rejects.toThrow(
+      /only 1/,
+    );
   });
 
   it("makes a decklist's bound printings suggestions, its own zones only, joining any already there", async () => {

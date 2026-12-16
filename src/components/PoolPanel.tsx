@@ -341,7 +341,9 @@ export function PoolPanel({
   /** Inverts the sort's useful default rather than forcing ascending. */
   const [sortFlipped, setSortFlipped] = useRetained(stateKey, "sortFlipped", false);
   const [layout, setLayout] = useRetained<"wall" | "list">(stateKey, "layout", "wall");
-  const [chosenGrain, setGrain] = useRetained<ViewGrain>(stateKey, "grain", "cards");
+  // All Magic's own grain. Behind an asset, the background's, kept apart from
+  // the asset's (`grain`, under the same key): each layer draws at its own.
+  const [chosenGrain, setGrain] = useRetained<ViewGrain>(stateKey, behind ? "bgGrain" : "grain", "cards");
   /** What this pane is showing, by name. */
   const sourceName = source.kind === "collection" ? source.name : UNIVERSE_NAME;
 
@@ -491,14 +493,20 @@ export function PoolPanel({
   // Printings only where offered, and only of All Magic: a local list is
   // already at printing grain.
   const offersGrain = grainToggle && drawn === "universe";
-  // Full detail only with an asset in front that splits so far; All Magic draws it at Printings.
-  const viewGrain: ViewGrain = !offersGrain
-    ? "cards"
-    : chosenGrain === "full" && !behind?.offersFull
-      ? "printings"
-      : chosenGrain;
-  const grain: Grain = viewGrain === "full" ? "printings" : viewGrain;
-  const inFront = useMemo(() => behind?.tilesAt(viewGrain), [behind, viewGrain]);
+  // All Magic stops at Printings: Full detail is the asset's alone.
+  const grain: Grain = !offersGrain || chosenGrain === "cards" ? "cards" : "printings";
+  /** The asset's tiles at its own grain, keyed as `tilesAt` keys them. */
+  const inFront = useMemo(() => behind?.tilesAt(behind.grain), [behind]);
+  /** The same, a card's all together, in order: drawn where the background has the card. */
+  const frontByCard = useMemo(() => {
+    if (!inFront) return null;
+    const m = new Map<string, ReactNode[]>();
+    for (const [k, tiles] of inFront) {
+      const oracleId = k.split("|")[0];
+      m.set(oracleId, [...(m.get(oracleId) ?? []), ...tiles]);
+    }
+    return m;
+  }, [inFront]);
   /** The asset in front's goal, when drawn. */
   const goal = behind?.goal?.shown && behind.goal.name ? behind.goal : null;
   /** What the goal asks of a card the asset in front lacks: its badge, `0/n`. */
@@ -751,10 +759,10 @@ export function PoolPanel({
   const heldIn = (card: Card, dest: PoolDestination | null = destination, bucket = bucketOf(card)) =>
     dest?.heldAt?.(bucket) ?? dest?.quantities[card.id] ?? 0;
 
-  /** A row's stepper for `dest`; `as`, another bucket than the row's own: the any-printing tile. */
-  function stepperFor(row: Row, dest: PoolDestination | null, as?: Bucket): Stepper | null {
+  /** A row's stepper for `dest`. */
+  function stepperFor(row: Row, dest: PoolDestination | null): Stepper | null {
     if (!dest) return null;
-    const bucket = as ?? bucketOf(row.card);
+    const bucket = bucketOf(row.card);
     // From the destination, which App refreshes on every write — never from the
     // row, whose entry is frozen at fetch time and would keep claiming to be
     // held after a removal.
@@ -767,7 +775,7 @@ export function PoolPanel({
     const controls = STEPPER_CONTROLS[which];
     // Editable as an entry only when this pane presents the collection it
     // belongs to; otherwise the card goes through the destination.
-    const entry = !as && dest === destination && row.kind === "item" && manage && held > 0 ? row.item : null;
+    const entry = dest === destination && row.kind === "item" && manage && held > 0 ? row.item : null;
 
     return {
       name: dest.name,
@@ -792,23 +800,22 @@ export function PoolPanel({
    * A row's sets of buttons: the `active` prop's first, named and counted —
    * the tile's badge is the destination's — then the destination's own.
    */
-  const steppersFor = (row: Row, as?: Bucket): (Stepper & { beside: boolean })[] =>
+  const steppersFor = (row: Row): (Stepper & { beside: boolean })[] =>
     [
-      { s: stepperFor(row, active, as), beside: true },
-      { s: stepperFor(row, destination, as), beside: false },
+      { s: stepperFor(row, active), beside: true },
+      { s: stepperFor(row, destination), beside: false },
     ]
       .filter(({ s }) => !!s && !!(s.dec || s.inc || s.drop))
       .map(({ s, beside }) => ({ ...s!, beside }));
 
   /**
    * All Magic's tile for a row: a candidate, its buttons the destination's.
-   * `anyPrinting`, the card's **any-printing tile** at Printings instead —
-   * the card, free, drawn as All Magic draws it (docs/inventory/buckets.md →
-   * *The any-printing tile*).
+   * Any other form of it — the card free, a finish — is the carousel's to
+   * choose once it is selected (docs/inventory/buckets.md → *Drawing an
+   * asset against All Magic*).
    */
-  const candidate = (row: Row, anyPrinting = false) => {
-      const card = anyPrinting ? (activePrintings?.[row.card.oracleId] ?? row.card) : row.card;
-      const as: Bucket | undefined = anyPrinting ? { oracleId: card.oracleId } : undefined;
+  const candidate = (row: Row) => {
+      const card = row.card;
       const dimmed = behind ? true : isDimmed(card.oracleId, lit ? inCollection : null, showNotIn);
       // At printing grain the count is what you hold in *this* row; at
       // oracle grain it is what the destination holds of that card.
@@ -816,31 +823,28 @@ export function PoolPanel({
       // finishes and would show a foil and a nonfoil the same total. But
       // suppressed once the destination no longer holds it, so a removed
       // card drops its badge without the list being refetched.
-      const count = heldIn(card, destination, as);
-      const steps = steppersFor(row, as);
+      const count = heldIn(card, destination);
+      const steps = steppersFor(row);
       // Double-click adds through the own set where there is one.
       const step = steps[steps.length - 1];
       return (
         <div
-          key={anyPrinting ? `any:${card.oracleId}` : row.key}
+          key={row.key}
           className={[
             "card-tile",
-            // Drawn as an asset's free tile is: a stand-in, any printing.
-            anyPrinting && "any-printing stand-in",
-            selectedId === card.id && !anyPrinting ? "selected" : "",
+            selectedId === card.id ? "selected" : "",
             // Arena's convention: cards outside the active collection
             // stay visible but recede.
             dimmed ? "dim" : "",
           ]
             .filter(Boolean)
             .join(" ")}
-          onClick={() => onSelect(card, { fixed: grain === "printings" && !anyPrinting })}
+          onClick={() => onSelect(card, { fixed: grain === "printings" })}
           onMouseEnter={() => onHoverCard?.(card)}
           onMouseLeave={() => onHoverCard?.(null)}
           onDoubleClick={() => step?.inc?.()}
           title={[
             card.name,
-            anyPrinting && "any printing",
             dimmed && `not in ${behind?.name ?? lit!.name}`,
             dimmed && lacks(card.oracleId) !== undefined && `${goal!.name} asks for ${lacks(card.oracleId)}; none here`,
             // Double-click adds, which is otherwise undiscoverable — and
@@ -852,7 +856,6 @@ export function PoolPanel({
             .join(" — ")}
         >
           <CardImage card={card} size="small" />
-          {anyPrinting && <span className="stand-in-badge">any printing</span>}
           {/* Whichever of the three exist. A counted destination offers
               `− +`; a binary one offers `×` on a member and `+` on a
               non-member, since membership has no states between. */}
@@ -1131,31 +1134,47 @@ export function PoolPanel({
       {/* Two rows: what you are searching for, then how it is drawn — so the
           search keeps the width, however many view controls there are. */}
       <div className="toolbar toolbar-view">
+        {/* Behind an asset, a grain each: the asset's in front, All Magic's
+            behind. A checklist or pool is a tile a count, and has none. */}
+        {behind?.offersFull && (
+          <div className="segmented" role="group" aria-label={`${behind.name}'s grain`}>
+            <span className="segmented-label">{behind.name}</span>
+            <button className={behind.grain === "cards" ? "on" : ""} onClick={() => behind.onGrain("cards")} title="A tile per card">
+              Cards
+            </button>
+            <button
+              className={behind.grain === "printings" ? "on" : ""}
+              onClick={() => behind.onGrain("printings")}
+              title="A tile per printing"
+            >
+              Printings
+            </button>
+            <button
+              className={behind.grain === "full" ? "on" : ""}
+              onClick={() => behind.onGrain("full")}
+              title="A tile per count: finish, attributes and binding apart"
+            >
+              Full detail
+            </button>
+          </div>
+        )}
         {offersGrain && (
-          <div className="segmented">
+          <div className="segmented" role="group" aria-label="All Magic's grain">
+            {behind && <span className="segmented-label">All Magic</span>}
             <button
               className={grain === "cards" ? "on" : ""}
               onClick={() => setGrain("cards")}
-              title="One tile per card"
+              title={behind ? "A tile per card the asset lacks" : "One tile per card"}
             >
               Cards
             </button>
             <button
-              className={viewGrain === "printings" ? "on" : ""}
+              className={grain === "printings" ? "on" : ""}
               onClick={() => setGrain("printings")}
-              title="One tile per printing"
+              title={behind ? "A tile per printing the asset lacks" : "One tile per printing"}
             >
               Printings
             </button>
-            {behind?.offersFull && (
-              <button
-                className={viewGrain === "full" ? "on" : ""}
-                onClick={() => setGrain("full")}
-                title="All Magic a tile per printing; your copies a tile per count — finish, attributes and binding apart"
-              >
-                Full detail
-              </button>
-            )}
           </div>
         )}
 
@@ -1294,26 +1313,27 @@ export function PoolPanel({
         <div className="card-grid">
           {sec.rows.flatMap((row) => {
             const card = row.card;
-            // An asset drawn in front: its tiles take All Magic's place wherever
-            // it has presence (docs/inventory/buckets.md → *Drawing an asset against All
-            // Magic*). At Printings, a line naming no printing leads its card.
+            // An asset drawn in front, each layer at its own grain
+            // (docs/inventory/buckets.md → *Drawing an asset against All
+            // Magic*): All Magic's tile is drawn where the asset holds none of
+            // its bucket at All Magic's grain, the asset's where it has them.
+            if (!inFront || !frontByCard || !behind) return [candidate(row)];
+            const ownCard = frontByCard.get(card.oracleId);
+            // All Magic at Cards: the asset's tiles of the card, or the candidate.
+            if (grain === "cards") return ownCard ?? [candidate(row)];
+            // All Magic at Printings, the asset at Cards: its tile leads the
+            // card, then the printings it lacks.
             const lead: ReactNode[] = [];
-            if (inFront) {
-              if (grain === "cards") {
-                const own = inFront.get(card.oracleId);
-                if (own) return own;
-              } else {
-                if (!led.has(card.oracleId)) {
-                  led.add(card.oracleId);
-                  // The card's free count leads its printings: the asset's, or
-                  // All Magic's any-printing tile where the asset has none.
-                  lead.push(...(inFront.get(`${card.oracleId}|`) ?? [candidate(row, true)]));
-                }
-                const own = inFront.get(`${card.oracleId}|${card.id}`);
-                if (own) return [...lead, ...own];
-              }
+            const first = !led.has(card.oracleId);
+            led.add(card.oracleId);
+            if (behind.grain === "cards") {
+              if (first && ownCard) lead.push(...ownCard);
+              return behind.printingsHeld.has(`${card.oracleId}|${card.id}`) ? lead : [...lead, candidate(row)];
             }
-            return [...lead, candidate(row)];
+            // Both at Printings or finer: its free tiles lead, its printings take theirs' places.
+            if (first) lead.push(...(inFront.get(`${card.oracleId}|`) ?? []));
+            const own = inFront.get(`${card.oracleId}|${card.id}`);
+            return own ? [...lead, ...own] : [...lead, candidate(row)];
           })}
         </div>
         </div>
@@ -1426,6 +1446,11 @@ export interface Behind {
   present: Set<string>;
   /** Its tiles keyed as the grain draws them: by card, or by `card|printing` — at Full detail, several a key. */
   tilesAt: (grain: ViewGrain) => Map<string, ReactNode[]>;
+  /** Its own grain, the foreground's: All Magic, behind, has its own. */
+  grain: ViewGrain;
+  onGrain: (grain: ViewGrain) => void;
+  /** The printings it holds, `card|printing`: where All Magic at Printings draws no candidate. */
+  printingsHeld: Set<string>;
   /** It splits further than printings: *Full detail* is offered. */
   offersFull?: boolean;
   /** Back to the asset alone. */

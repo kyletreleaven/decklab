@@ -174,6 +174,19 @@ interface LineRow {
 }
 
 /**
+ * The lines as they are read: a place's without their suggestion, those
+ * then alike merged. A collection suggests nothing (docs/inventory/buckets.md
+ * → *Suggested printings*); one stored from before is not used, and goes
+ * when the line is next written (`moveLines`, `stepLine`). Read `FROM
+ * ${LINES} lines`: a filter on its columns reaches the index.
+ */
+const LINES = `(SELECT l.asset_id, l.oracle_id, l.printing_id, l.finish, l.attrs,
+    CASE WHEN a.type = 'place' THEN '' ELSE l.shown_id END AS shown_id, SUM(l.qty) AS qty,
+    MIN(l.rowid) AS seq
+  FROM lines l JOIN assets a ON a.id = l.asset_id
+  GROUP BY 1, 2, 3, 4, 5, 6)`;
+
+/**
  * Lines as tiles, sorted by name. A tile draws the printing it holds most
  * copies of; one whose buckets name no printing draws the stand-in.
  */
@@ -327,7 +340,7 @@ export async function lineContents(
   }: { by?: TileGrain; query?: string; layers?: Layer[] } = {},
 ): Promise<Tile[]> {
   const lines = await lab.select<LineRow>(
-    "SELECT oracle_id, printing_id, finish, attrs, shown_id, qty FROM lines WHERE asset_id = $1",
+    `SELECT oracle_id, printing_id, finish, attrs, shown_id, qty FROM ${LINES} lines WHERE asset_id = $1`,
     [id],
   );
   return tiles(store, await matching(store, lines, query, layers), layers, by);
@@ -366,7 +379,7 @@ async function sumLines(lab: Sql, sumId: string, oracleId?: string): Promise<Lin
   for (let i = 0; i < places.length; i += 400) {
     const chunk = places.slice(i, i + 400);
     const rows = await lab.select<LineRow & { asset_id: string }>(
-      `SELECT asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty FROM lines
+      `SELECT asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty FROM ${LINES} lines
         WHERE asset_id IN (${chunk.map((_, j) => `$${j + 1}`).join(", ")})
         ${oracleId ? `AND oracle_id = $${chunk.length + 1}` : ""}`,
       [...chunk.map((p) => p.id), ...(oracleId ? [oracleId] : [])],
@@ -1217,7 +1230,7 @@ export async function pullSheet(lab: Sql, store: Sql, deckId: string, fromId: st
       const cards = oracles.slice(j, j + 200);
       rows.push(
         ...(await lab.select<LineRow & { asset_id: string }>(
-          `SELECT asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty FROM lines
+          `SELECT asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty FROM ${LINES} lines
             WHERE asset_id IN (${chunk.map((_, k) => `$${k + 1}`).join(", ")})
               AND oracle_id IN (${cards.map((_, k) => `$${chunk.length + k + 1}`).join(", ")})`,
           [...chunk.map((p) => p.id), ...cards],
@@ -1363,7 +1376,7 @@ export async function targetCounts(lab: Sql, target: { id: string; type: AssetTy
   const rows = await lab.select<{ oracle_id: string; printing_id: string; finish: string; attrs: string; shown_id: string; qty: number }>(
     target.type === "list pool"
       ? "SELECT oracle_id, printing_id, finish, attrs, shown_id, 1 AS qty FROM pool_members WHERE asset_id = $1"
-      : "SELECT oracle_id, printing_id, finish, attrs, shown_id, qty FROM lines WHERE asset_id = $1",
+      : `SELECT oracle_id, printing_id, finish, attrs, shown_id, qty FROM ${LINES} lines WHERE asset_id = $1`,
     [target.id],
   );
   return new Map(rows.map((r) => [JSON.stringify([r.oracle_id, r.printing_id, r.finish, r.attrs, r.shown_id]), r.qty]));
@@ -1376,21 +1389,47 @@ export async function targetCounts(lab: Sql, target: { id: string; type: AssetTy
 export async function stepLine(lab: Sql, id: string, bucket: Bucket, delta: 1 | -1, at = new Date().toISOString()): Promise<void> {
   const [me] = await lab.select<{ type: AssetType }>("SELECT type FROM assets WHERE id = $1", [id]);
   if (!me || me.type === "list pool" || !TARGETABLE.has(me.type)) throw new AssetError("Only a place or checklist counts copies.");
-  const key = [id, ...columns(bucket)];
-  const where = BUCKET_WHERE;
-  if (delta > 0) {
-    await lab.execute(
-      `INSERT INTO lines (asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty, added_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 1, $7)
-       ON CONFLICT (asset_id, oracle_id, printing_id, finish, attrs, shown_id) DO UPDATE SET qty = qty + 1`,
-      [...key, at],
-    );
-  } else {
-    const [line] = await lab.select<{ qty: number }>(`SELECT qty FROM lines WHERE ${where}`, key);
-    if (!line) throw new AssetError("There is none of that to take away.");
-    await lab.execute(line.qty > 1 ? `UPDATE lines SET qty = qty - 1 WHERE ${where}` : `DELETE FROM lines WHERE ${where}`, key);
-  }
+  const place = me.type === "place";
+  if (delta > 0) await putLine(lab, id, bucket, 1, at, place);
+  else await takeLines(lab, id, bucket, 1, place);
   await lab.execute("UPDATE assets SET updated_at = $2 WHERE id = $1", [id, at]);
+}
+
+/**
+ * n of a bucket taken from an asset's lines; too few refused. In a place the
+ * suggestion is not used (`LINES`): the lines differing only by one are the
+ * bucket's, the one without taken first.
+ */
+async function takeLines(lab: Sql, id: string, bucket: Bucket, n: number, place: boolean): Promise<void> {
+  const [oracle, printing, finish, attrs, shown] = columns(bucket);
+  const rows = await lab.select<{ shown_id: string; qty: number }>(
+    `SELECT shown_id, qty FROM lines
+      WHERE asset_id = $1 AND oracle_id = $2 AND printing_id = $3 AND finish = $4 AND attrs = $5
+        ${place ? "" : "AND shown_id = $6"}
+      ORDER BY shown_id`,
+    place ? [id, oracle, printing, finish, attrs] : [id, oracle, printing, finish, attrs, shown],
+  );
+  const have = rows.reduce((s, r) => s + r.qty, 0);
+  if (have < n) throw new AssetError(have ? `There are only ${have} of that.` : "There is none of that to take away.");
+  let left = n;
+  for (const r of rows) {
+    if (!left) break;
+    const take = Math.min(left, r.qty);
+    const key = [id, oracle, printing, finish, attrs, r.shown_id];
+    await lab.execute(r.qty > take ? `UPDATE lines SET qty = qty - ${take} WHERE ${BUCKET_WHERE}` : `DELETE FROM lines WHERE ${BUCKET_WHERE}`, key);
+    left -= take;
+  }
+}
+
+/** n of a bucket put in an asset's lines, joining its line. In a place, never with a suggestion. */
+async function putLine(lab: Sql, id: string, bucket: Bucket, n: number, at: string, place: boolean): Promise<void> {
+  const [oracle, printing, finish, attrs, shown] = columns(bucket);
+  await lab.execute(
+    `INSERT INTO lines (asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty, added_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (asset_id, oracle_id, printing_id, finish, attrs, shown_id) DO UPDATE SET qty = qty + excluded.qty`,
+    [id, oracle, printing, finish, attrs, place ? "" : shown, n, at],
+  );
 }
 
 /** One more or one fewer in a target, as its type takes it: a member in or out, or a line counted. */
@@ -1435,7 +1474,7 @@ export async function bucketsOf(
     : await lab.select<Omit<LineRow, "oracle_id">>(
         asset.type === "list pool"
           ? "SELECT printing_id, finish, attrs, shown_id, 1 AS qty FROM pool_members WHERE asset_id = $1 AND oracle_id = $2"
-          : "SELECT printing_id, finish, attrs, shown_id, qty FROM lines WHERE asset_id = $1 AND oracle_id = $2",
+          : `SELECT printing_id, finish, attrs, shown_id, qty FROM ${LINES} lines WHERE asset_id = $1 AND oracle_id = $2`,
         [asset.id, oracleId],
       );
   const order = (r: { bucket: Bucket; place?: Place }) => `${r.place?.name ?? ""}\u0000${bucketKey(r.bucket)}`;
@@ -1481,9 +1520,11 @@ export async function whereIs(
     shown_id: string;
     qty: number | null;
   }>(
-    `SELECT asset_id, printing_id, finish, attrs, shown_id, qty FROM lines WHERE oracle_id = $1
+    // Lines, then members, each in the order they were added.
+    `SELECT asset_id, printing_id, finish, attrs, shown_id, qty, 0 AS kind, seq FROM ${LINES} lines WHERE oracle_id = $1
      UNION ALL
-     SELECT asset_id, printing_id, finish, attrs, shown_id, NULL AS qty FROM pool_members WHERE oracle_id = $1`,
+     SELECT asset_id, printing_id, finish, attrs, shown_id, NULL AS qty, 1 AS kind, rowid AS seq FROM pool_members WHERE oracle_id = $1
+     ORDER BY kind, seq`,
     [oracleId],
   );
   return rows.map((r) => ({ assetId: r.asset_id, bucket: rowBucket(oracleId, r), qty: r.qty }));
@@ -1576,21 +1617,9 @@ export async function moveLines(
     return;
   }
 
-  const where = BUCKET_WHERE;
-  const key = [from.assetId, ...columns(from.bucket)];
-  const [line] = await lab.select<{ qty: number }>(`SELECT qty FROM lines WHERE ${where}`, key);
-  if (!line || line.qty < n) throw new AssetError(line ? `There are only ${line.qty} of that.` : "There is none of that to take away.");
-  await lab.execute(
-    line.qty > n ? `UPDATE lines SET qty = qty - ${n} WHERE ${where}` : `DELETE FROM lines WHERE ${where}`,
-    key,
-  );
+  await takeLines(lab, from.assetId, from.bucket, n, t === "place");
   try {
-    await lab.execute(
-      `INSERT INTO lines (asset_id, oracle_id, printing_id, finish, attrs, shown_id, qty, added_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (asset_id, oracle_id, printing_id, finish, attrs, shown_id) DO UPDATE SET qty = qty + excluded.qty`,
-      [to.assetId, ...columns(to.bucket), n, at],
-    );
+    await putLine(lab, to.assetId, to.bucket, n, at, type(to.assetId) === "place");
   } catch (e) {
     throw new AssetError(`${n} left but did not arrive: ${e instanceof Error ? e.message : String(e)}`);
   }

@@ -232,9 +232,8 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
     printing — and `−` takes only that exact bucket, absent once none is
     left.
   - **All Magic behind, a tile adds what it is**: at Cards the card,
-    unbound; at Printings that printing, bound, and the card's
-    **any-printing** tile leading its printings, adding it free, wherever
-    the asset has no free count of it.
+    unbound; at Printings that printing, bound. Any other form is selected,
+    then the carousel's.
 - **Export a checklist for TCGplayer** (*Export…*): Mass Entry text, a
   line per card (`4 Lightning Bolt`) or per printing named
   (`1 Lightning Bolt [M10] 146`), to copy or save. Overlapping lines are
@@ -249,10 +248,10 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   has its buttons greyed
 - **Cards | Printings | Full detail:** a place or a collection drawn a tile
   per card, per printing, or per count — finish, attributes and binding
-  apart, so every tile is one count. One grain shared with the pool panel
-  drawing All Magic behind, which draws Full detail at Printings, the
-  copies a tile a count. Checklists and list pools are always a tile a
-  count; decks, by zone
+  apart, so every tile is one count. With All Magic behind, each layer has
+  its own grain: the asset's, and All Magic's *Cards | Printings* — at
+  Printings over an asset at Cards, the printings it lacks (the gap view).
+  Checklists and list pools are always a tile a count; decks, by zone
 - **Searching an asset:** places, checklists and pools have the search bar
   and filters, answered locally with no requests. A line with no printing
   recorded never matches a printing-level term like `s:` or `r:`, either

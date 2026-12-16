@@ -55,20 +55,19 @@ app does, kept out of here so this file stays about what is left.
 
 ## Next up
 
-### Collections suggest nothing — on deck
+### Collections suggest nothing — the rest, not urgent
 
-The design is settled (`docs/inventory/buckets.md` → *Suggested printings*
-→ *Only goals suggest*), and only half built: tiles now act on their
-display bucket, while places still hold suggestions. So a place's free
-counts that differ only by suggestion (place1's Bolt: 1 and 3) draw as one
-free tile at Printings with no `−`, since neither is the bare card.
+Built without a migration: a place's suggestions are not used — read as
+the bare card (`LINES` in `assets.ts`), taken as it and never written by
+`moveLines` and `stepLine`, so a row loses its suggestion when next
+written. What is left only tidies:
 
-- ⬜ **Stop making them**: `moveLines` and the lab refuse `shown_id` in a
-  collection. The carousel already makes none there (`targetBucket`); an
-  import or a move from a goal still can.
-- ⬜ **Migrate the lab**: drop `shown_id` from every collection's counts,
-  merging those that then match. In `src-tauri/migrations`: close the lab
-  first; dump to a new file before.
+- ⬜ **Imports write none into a place**: `writeLab` and the importer still
+  can; harmless, since they are not read.
+- ⬜ **Migrate the lab, if ever**: drop `shown_id` from every place's
+  counts, merging those that then match — the rows only, nothing drawn
+  changes. In `src-tauri/migrations`: close the lab first; dump to a new
+  file before.
 
 ### Search semantics: *some* and *all* — next
 
@@ -107,10 +106,8 @@ checklist*). Local only, no requests.
       printings and binding*):
       - **The rest of *Find this card in…*** (built from the card panel and
         an asset tile's right-click): All Magic's tiles' right-click, in
-        `PoolPanel` — with *Find* and, at Printings, *Add as card*, the one
-        way to add a card free with no asset in front (*A tile is one bucket
-        at its grain*); a button on a goal's lacking tile; more than one at
-        a time.
+        `PoolPanel`, with *Find*; a button on a goal's lacking tile; more
+        than one at a time.
 - ⬜ **Deleting what is referred to breaks it** (`asset-tree.md` →
       *Deleting what is referred to*): `deleteAsset` turns pinned `base`,
       `checks`, `list`, `shows` and `of` references to the deleted asset

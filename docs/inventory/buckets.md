@@ -177,8 +177,11 @@ and is modelled as such if it is ever needed, never as a suggestion.
   **not yet decided**, and is the *Import stops fabricating printings*
   question in `TODO.md`. Never stored as a suggestion.
 - **Suggestions already in collections** — left by the pin's old bound to
-  free — are dropped on migration: the line is drawn by the layers below,
-  and lines of one match that differed only in suggestion merge.
+  free — are **not used** (built): a place's lines are read without them,
+  those that then match merged, and drawn by the layers below; a move or
+  step takes them as the bare card and never writes one. A row keeps its
+  stored suggestion until next written. No migration: it would only tidy
+  the rows.
 
 **In text**, a `!` or `?` straight after the printing says how to read it,
 overriding the default; a finish, `*F*` or `*E*`, comes after that:
@@ -340,15 +343,12 @@ Without the pin, **the tile shows its binding by look**, bound drawn plain:
 | --- | --- |
 | a collection's | the stand-in look, badged *printing not recorded* |
 | a goal's, suggested or not | an **unlocked lock** over the art, where the set symbol is usually drawn: *any printing* — quiet, since most of a decklist is free |
-| All Magic's any-printing tile | the stand-in look, badged *any printing* |
 
 The lock's spot is where the set symbol sits on the modern frame; on
 other frames it misses, and that is accepted, to start.
 
 **A tile is one bucket at its grain; its stepper acts on that bucket.**
-Built, but for All Magic's own right-click menu (*The rest of Find*, in
-`TODO.md`): at Printings alone, without an asset in front, it has no way yet
-to add the card free. Its **display bucket** (`Tile.bucket`) is what the grain keeps of its counts:
+Built. Its **display bucket** (`Tile.bucket`) is what the grain keeps of its counts:
 
 | grain | display bucket | `+` adds |
 | --- | --- | --- |
@@ -367,11 +367,10 @@ to add the card free. Its **display bucket** (`Tile.bucket`) is what the grain k
 - **All Magic's tiles are not projections** of an asset's counts: All
   Magic is a pool and a place at once — as a pool, every card a member, any
   printing; as a place, every printing held, bound, without end — and its
-  tiles are candidates, drawn at Cards or Printings **only where the
-  destination lacks their bucket** (*Drawing an asset against All Magic*).
-  Where it has it, the asset's tile is drawn instead, and its stepper adds
-  more. So every tile has a `+`, and every add is in place: the new tile
-  takes the slot of the one added from.
+  tiles are candidates, drawn at All Magic's own grain, Cards or Printings,
+  **only where the destination lacks their bucket** (*Drawing an asset
+  against All Magic*). Where it has it, the asset's tile is drawn instead,
+  and its stepper adds more. Any other form is selected, then the carousel's.
 - **The other binding, from the right-click menu**: it sets the carousel's
   **target** to the **bare** bucket — no finish, no attributes — and the
   slider makes the move (*The carousel as the count's editor*). It never
@@ -404,11 +403,13 @@ a sum, of one of its places — below):
 
 - **The target**: what the carousel always shows — any bucket, including
   those no tile draws: a free one, a finish, attributes. **Only the
-  target**: the source is the outlined tile, and two controls reach it —
+  target**: the source is the outlined tile, and three controls reach it —
   **peek** (a spyglass) draws the source in the carousel while hovered;
   **swap** exchanges source and target, the outline moving with the
-  source. Both absent or greyed when the source is ∞, which cannot be
-  drawn or targeted.
+  source; **drop** (`∞`) makes the source ∞, the target kept as staged, so
+  a tile selected can be added to rather than moved from. All absent or
+  greyed when the source is ∞, which cannot be drawn or targeted. They
+  are drawn whenever the editor is, staged or not.
 - **Layout, to start, as built**: Set and Reset over the art while it
   previews, the slider under it; the carousel's pin in the art's top
   corner, where the tile's was; peek and swap beside the slider's left
@@ -629,45 +630,40 @@ the same in every mode: **a copy that fits a candidate takes its place;**
 **a candidate nothing fits is drawn as All Magic's, dimmed.** Only *fits*
 changes:
 
-| Grain | A candidate is | A copy fits it when |
+| All Magic's grain | A candidate is | A copy fits it when |
 | --- | --- | --- |
 | **Cards** | a card, no printing | it is that card |
 | **Printings** | a printing | it is recorded at that printing |
-| **Printings**, with an asset in front | also the card, **any printing**: its own tile | it records no printing |
 
-**No *Show beside*.** It was built — a candidate kept after the asset's
-copies of it, to add a different bucket of a card already held — and
-removed: a tile is drawn only where the destination lacks its bucket, and
-the asset's tile hosts every add, so a candidate beside it had nothing to
-offer.
+**Each layer has its own grain** (built). The asset in front keeps *Cards
+| Printings | Full detail* (a place or a sum; a checklist or pool is a tile
+a count); All Magic behind has *Cards | Printings*, its own control. A
+candidate is drawn where the asset holds none of its bucket **at All
+Magic's grain**; the asset's tiles at **its** grain. Where they land is the
+view's sort: a card's tiles together, the asset's leading.
 
-**The any-printing tile.** At Printings, with an asset in front, All Magic
-draws each card a tile of its own besides its printings: the card, any
-printing — the pool side of All Magic, its `+` adding the card free
-(*Adding from All Magic*). An asset's free line has presence there, not on a
-printing: it takes that tile's place, and the card's printings stay All
-Magic's, each still something to add.
+| All Magic | the asset | the wall |
+| --- | --- | --- |
+| Cards | any | the asset's tiles of a card it holds; a candidate for one it lacks |
+| Printings | Cards | the asset's card tile leading, then the printings it lacks: the **gap view** |
+| Printings | Printings, Full detail | its free tiles leading, its printings in theirs' places, a candidate for each it lacks |
 
-- **Where:** at the head of the card's printings, the first of them drawn —
-  fixed once drawn, so paging never moves it. Under a sort other than name
-  a card's printings scatter, and it heads the first.
-- **Only with an asset in front.** Its one job is to add the card free; All
-  Magic alone at Printings has no candidate to evict and draws no such
-  tile, so a card of one printing is not drawn twice.
-- **Drawn when one of the card's printings is.** Whether *the card, any
-  printing* matches a printing's search — `e:m10` — is the some-and-all
-  question in `TODO.md`, and this does not wait on it.
-- **It looks like what it is**: drawn in All Magic's display printing, but
-  marked as any printing, one stand-in style with an asset's free tile.
-- **Dimmed** by the same set difference as every tile, at the card's free
-  bucket.
+All Magic **only offers the card, or the printing**. Any other form — the
+card free, a finish, attributes — is the carousel's: select the candidate,
+the source ∞ and the target its bucket, then turn, pin and set the fields
+(*The carousel as the count's editor*). So there is no *any-printing tile*
+(built — All Magic's tile for the card free, leading its printings — and
+removed), and no *Show beside* (built — a candidate kept beside the
+asset's copies — and removed): both added forms the carousel now reaches.
 
-**The grain is the behind's, not the asset's.** A checklist's lines can
-overlap — at least four Bolts, at least one of them M10 — and so can a list
-pool's members, so they are never added up: each stays its own tile, and
-the grain says only which of All Magic's tiles it evicts. At Cards, every
-line of a card takes the card's place, together; at Printings, each takes
-its printing's, or the *any printing* row.
+All Magic alone keeps *Cards | Printings* as a way to browse: a search by
+printing (`set:m10 is:foil`) is a wall of printings.
+
+**Overlapping lines stay apart.** A checklist's lines can overlap — at
+least four Bolts, at least one of them M10 — and so can a list pool's
+members, so they are never added up: each stays its own tile. At All
+Magic's Cards every line of a card takes the card's place, together; at
+Printings, each takes its printing's, a free one leading.
 
 **Off, the asset alone, and nothing is requested.** All Magic is paged from
 Scryfall only when it is drawn. The search is then answered locally: every
