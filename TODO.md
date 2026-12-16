@@ -73,7 +73,8 @@ free tile at Printings with no `−`, since neither is the bare card.
 
 The view holds a source bucket (∞ when unset) and a target bucket, both of
 the view's asset; every change is a move between them, never between
-places (`docs/inventory/buckets.md` → *The source and the target*). The
+places (`docs/inventory/buckets.md` → *The carousel as the count's
+editor*). The
 model is settled; the UI is not.
 
 - ⬜ **Work out the UI**: which gestures set the source and the target,
