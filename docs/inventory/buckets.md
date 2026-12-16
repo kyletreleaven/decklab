@@ -464,6 +464,96 @@ for a card a deck lacks. It is where copies move **between places** — a
 physical move, where the carousel's editor only corrects the record of
 copies that stay put; the two are kept apart, though `moveLines` does both.
 
+### The source and the target
+
+**Designed, not built — the model only.** Which gestures do what, and how
+the carousel reads, are still to work out. Once built it replaces the
+parts of *Managing printings and binding* listed at the end.
+
+The view holds **two buckets as state**, both of the **view's asset** (in
+a sum, of one of its places — below):
+
+- **The target**: what the carousel always shows — any bucket, including
+  those no tile draws: a free one, a finish, attributes. Hovering another
+  tile shows its card instead, read-only, the source and target kept.
+- **The source**: where copies come from. Unset, it is **∞** — an endless
+  supply of **every** bucket, and the only source outside the asset. Not
+  All Magic: as a place, All Magic holds every printing without end, but
+  no finish or attributes (*LP*), and nothing free; ∞ holds those too.
+
+A bucket the asset does not hold is simply **zero**. Every change to a
+count is one operation: **move n copies from the source to the target**.
+The carousel's slider moves them between the two, either way, and stops
+when the side giving is empty (∞ never is). **The slider stages; Set
+commits.** `+`, `−` and the pin commit at once. It **never moves between
+places**: that is *Find this card in…*'s.
+
+**A move is scoped to one place, unambiguously**, or it is not offered.
+In a place's view that is given. In a sum it allows two cases:
+
+| source | target |
+| --- | --- |
+| a bucket in one place | a bucket in that place, or in none |
+| ∞ | a bucket in one place |
+
+So every count the carousel shows is that place's, never the sum's total.
+Anything else — a source in several places, a target held elsewhere too,
+a form the sum does not hold yet from ∞ — is done in the place's own view.
+`+` and `−` on a tile of one place are the cases above.
+
+- **The selection is the source.** A tile is outlined when its display
+  bucket *is* the source — equal, not merely holding it. A source no tile
+  of the view draws (bound M10, at Cards) outlines nothing; the state is
+  unchanged, so back at Printings it is outlined again.
+- **Source and target are one card**, unless the source is ∞. Selecting a
+  tile sets both to its bucket — a move of nothing; turning the carousel
+  then moves the target alone. **Selecting All Magic's tile**, behind an
+  asset, sets the source to ∞ and the target to its bucket: the asset is
+  the foreground, whose buckets are sources; All Magic the background,
+  whose tiles are only ever the asset's zeros. So adding another form is
+  select, slide, Set.
+- **In a goal, a suggestion is part of the bucket**: *any Bolt, shown as
+  M10* is a bucket of its own, one the target can be. Bound and suggested
+  never together; a collection's buckets never suggest.
+- **The carousel carries a pin**, so the target has two axes: rotating
+  picks the printing, the pin picks the binding. Unpinned in a goal, the
+  printing is the suggestion. Unpinned in a collection there is no printing
+  to keep: the carousel still rotates, the art **dimmed** to say the
+  choice will not be recorded, and pinning lights it.
+- **A pool** is the same model with every bucket holding at most one: its
+  source is always ∞, its target a member, in or out. The slider is a
+  toggle; `+` and `−` add and remove. So the carousel can still turn to a
+  bucket no tile draws and include it. A first answer, to iterate.
+- **All Magic alone**, no asset in front, has no source, slider or Set:
+  nothing to move between. Its carousel picks the display printing, as
+  now.
+- **The source is exactly one bucket**, so the slider moves only that
+  bucket, never others projected into its tile — the same rule as `−`.
+- **A tile's `+` and `−` ignore both**: `+` moves one from ∞ to the tile's
+  display bucket; `−` moves one from that exact bucket back to ∞, and is
+  absent once it holds none.
+- **The tile's pin, if kept, is a shortcut too**: it moves all of **each
+  bucket projecting into the tile** to that bucket with its binding
+  inverted — bound to free drops the printing; free to bound takes the
+  printing drawn. In a goal it moves the printing between **bound and
+  suggested**, so the tile looks the same. The same move the slider
+  makes, as `+` and `−` are; unlike `−`, not only the tile's own bucket.
+- **Gestures set the buckets; they never add.** Right-click sets the
+  target — to the bare card, or the bare printing — and the slider makes
+  the move. So adding another form from All Magic is a target with ∞ as
+  the source.
+
+**Set has no binding rule of its own**: it commits the move, and the
+target says what the copies become — bound if it is a printing, free if it
+is the card, suggested if it is a goal's free bucket showing one. The
+carousel usually rotates through printings, so Set
+usually binds, but only because that is where the target usually is.
+
+It replaces: the right-click menu's *Add as card / printing* and *Select
+card / printing*; Set's own rules (binding a collection's free count,
+storing a goal's suggestion on the count Set from); and the staged edit living with the
+selected tile — it is the view's source and target.
+
 ### Drawing a pattern at printing grain
 
 **Grain in a view is only a way of drawing a set.** Toggling it changes no

@@ -69,10 +69,17 @@ free tile at Printings with no `−`, since neither is the bare card.
 - ⬜ **Migrate the lab**: drop `shown_id` from every collection's counts,
   merging those that then match. In `src-tauri/migrations`: close the lab
   first; dump to a new file before.
-- ⬜ **Decide: Set on a collection's free count.** The design says it
-  *binds* the count to the printing chosen; the alternative is *absent*,
-  binding being the pin's. And whether the pin's bound to free drops the
-  printing in goals too, for one behaviour everywhere.
+### The source and the target — then
+
+The view holds a source bucket (∞ when unset) and a target bucket, both of
+the view's asset; every change is a move between them, never between
+places (`docs/inventory/buckets.md` → *The source and the target*). The
+model is settled; the UI is not.
+
+- ⬜ **Work out the UI**: which gestures set the source and the target,
+  and how the carousel's slider reads.
+- ⬜ **Build it**, replacing the right-click *Add as* / *Select* items and
+  the staged edit kept with the selection.
 
 ### Search semantics: *some* and *all* — next
 
