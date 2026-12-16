@@ -1752,32 +1752,3 @@ export async function suggestInAllMagic(lab: Sql, oracleId: string, printingId: 
     [oracleId, printingId],
   );
 }
-
-/**
- * Whether a bucket added to an asset of this type names its printing by
- * default — the pin's starting state (docs/inventory/buckets.md → *Managing
- * printings and binding*). A place binds: a copy you hold is some printing.
- * A checklist or pool is free: a wishlist means *any Bolt*.
- */
-export function bindsByDefault(type: AssetType): boolean {
-  return isA(type, "place");
-}
-
-/**
- * The same bucket bound or freed: bound to free keeps its printing as the
- * suggestion; free to bound binds it to the printing drawn — its suggestion,
- * or else `drawn`. Finish and attributes stay.
- */
-export function rebound(b: Bucket, drawn: string): Bucket {
-  const { printingId, shownId, ...rest } = b;
-  return printingId ? { ...rest, shownId: printingId } : { ...rest, printingId: shownId ?? drawn };
-}
-
-/**
- * The same bucket drawn as another printing: a bound one becomes that
- * printing, a free one suggests it. Set, after a preview in the carousel.
- */
-export function reprinted(b: Bucket, printingId: string): Bucket {
-  const { printingId: bound, shownId: _shown, ...rest } = b;
-  return bound ? { ...rest, printingId } : { ...rest, shownId: printingId };
-}

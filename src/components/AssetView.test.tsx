@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { useEffect, useState } from "react";
 import { LAB_CHANGED } from "../api/bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assetTree, moveLines, stepTarget, type AssetNode, type Bucket } from "../lib/assets";
+import { assetTree, bucketKey, moveLines, stepTarget, type AssetNode, type Bucket } from "../lib/assets";
 import { writeLab } from "../lib/library/labdb";
 import { loadV5 } from "../lib/library/v5";
 import type { Count } from "../lib/selection";
@@ -100,10 +100,16 @@ cards = [
 path = '/Binders/Green'
 type = "place"
 cards = [ { oracle = "bolt", qty = 1, set = "m10", number = "146" } ]
+
+[[asset]]
+path = '/Wants'
+type = "checklist"
+cards = [ { oracle = "bolt", min = 2 }, { oracle = "bolt", min = 1, set = "2x2", number = "117" } ]
 `;
 
 let red: AssetNode;
 let green: AssetNode;
+let wants: AssetNode;
 // All Magic draws Bolt as M10.
 let boltM10: Card;
 
@@ -115,9 +121,11 @@ beforeEach(async () => {
       throw new Error("must not fetch");
     },
   });
-  const binders = (await assetTree(held.lab))[0].children;
+  const tree = await assetTree(held.lab);
+  const binders = tree.find((n) => n.name === "Binders")!.children;
   red = binders.find((n) => n.name === "Red")!;
   green = binders.find((n) => n.name === "Green")!;
+  wants = tree.find((n) => n.name === "Wants")!;
   const { rowToCard } = await vi.importActual<typeof import("../lib/db")>("../lib/db");
   boltM10 = rowToCard((await held.store.select<import("../lib/db").CardRow>("SELECT * FROM cards WHERE id = 'bolt-m10'"))[0]);
   // One of the M10 copies is LP: a second count of the printing.
@@ -128,10 +136,15 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-/** The view, with the selection held as App holds it. */
+/**
+ * The view, with the source and target held as App holds them: a tile
+ * chosen is the source, and the target too until right-click sets it.
+ * The target is written out, for a test to read.
+ */
 function Harness({ node }: { node: AssetNode }) {
   const [card, setCard] = useState<Card | null>(null);
-  const [sel, setSel] = useState<{ sourceId: string; counts: Count[] } | null>(null);
+  const [sel, setSel] = useState<{ assetId: string; oracleId: string; from: Count | null } | null>(null);
+  const [target, setTarget] = useState<Bucket | null>(null);
   // Bumped after a move or a step, as App bumps it, for the view to read again.
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -139,22 +152,32 @@ function Harness({ node }: { node: AssetNode }) {
     window.addEventListener(LAB_CHANGED, changed);
     return () => window.removeEventListener(LAB_CHANGED, changed);
   }, []);
+  const to = target ?? sel?.from?.bucket ?? null;
   return (
-    <AssetView
-      node={node}
-      selectedId={card?.id ?? null}
-      onSelect={setCard}
-      selectedCounts={sel}
-      onSelectLines={(source, _oracle, _missing, counts) => setSel({ sourceId: source.id, counts })}
-      refreshKey={version}
-      onRebucket={async (assetId, from, to, n) => {
-        try {
-          await moveLines(held.lab!, held.store!, { assetId, bucket: from }, { assetId, bucket: to }, n);
-        } finally {
-          setVersion((v) => v + 1);
+    <>
+      <AssetView
+        node={node}
+        selectedId={card?.id ?? null}
+        onSelect={setCard}
+        selectedSource={sel}
+        onSelectLines={(source, oracleId, _missing, from) => {
+          setSel({ assetId: source.id, oracleId, from });
+          setTarget(null);
+        }}
+        targetRefusal={(bucket, homeId) =>
+          !sel
+            ? "Select a tile of this card first"
+            : to && bucketKey(bucket) === bucketKey(to)
+              ? "This is the target already"
+              : sel.from && homeId !== sel.from.homeId
+                ? "In another place"
+                : null
         }
-      }}
-    />
+        onTargetTile={(bucket) => setTarget(bucket)}
+        refreshKey={version}
+      />
+      <output data-testid="target">{to ? bucketKey(to) : ""}</output>
+    </>
   );
 }
 
@@ -236,10 +259,17 @@ describe("AssetView", () => {
     const m10 = m10Tile();
     fireEvent.click(m10);
     await waitFor(() => expect(tiles().filter((t) => t.classList.contains("selected"))).toEqual([m10]));
-    // At Full detail, its two counts' tiles are the selection.
+    // At Full detail, the source — bare M10 — is the NM count's tile alone, not the LP.
     grain("Full detail");
     await drawn(5);
-    expect(tiles().filter((t) => t.classList.contains("selected"))).toHaveLength(2);
+    expect(tiles().filter((t) => t.classList.contains("selected")).map((t) => t.title)).toEqual([expect.stringMatching(/1× M10 146$/)]);
+    // At Cards, no tile is bare M10: none outlined, the source kept.
+    grain("Cards");
+    await drawn(1);
+    expect(tiles()[0].classList.contains("selected")).toBe(false);
+    grain("Printings");
+    await drawn(3);
+    await waitFor(() => expect(m10Tile().classList.contains("selected")).toBe(true));
   });
 
   it("a tile's stepper acts on its display bucket: − takes only that bucket, then is absent", async () => {
@@ -276,50 +306,62 @@ describe("AssetView", () => {
     expect(tiles().filter((t) => t.title.includes("\n1× printing not recorded")).map((t) => t.title.includes("foil"))).toEqual([false, true]);
   });
 
-  it("right-click at Printings: Add as card, then Select card once the place has it", async () => {
+  const items = () => screen.queryAllByRole("menuitem").map((b) => b.textContent);
+  const target = () => screen.getByTestId("target").textContent;
+
+  it("right-click sets the target, never adds: only on the source's card", async () => {
     render(<Harness node={green} />);
     await drawn(1);
     grain("Printings");
     await drawn(1); // M10 alone: no free count
-    const items = () => screen.queryAllByRole("menuitem").map((b) => b.textContent);
+    // Nothing selected: no tile of the source's card, no items.
     fireEvent.contextMenu(tiles()[0]);
-    expect(items()).toContain("Add as card");
-    expect(items()).not.toContain("Add as printing"); // the tile is the printing
-    fireEvent.click(screen.getByRole("menuitem", { name: "Add as card" }));
-    await drawn(2); // the free tile leads, then M10
-    fireEvent.contextMenu(m10Tile());
-    expect(items()).toContain("Select card");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Select card" }));
-    await waitFor(() => expect(tiles()[0].classList.contains("selected")).toBe(true));
-    expect(m10Tile().classList.contains("selected")).toBe(false);
+    expect(items()).toEqual([]);
+    fireEvent.click(tiles()[0]);
+    fireEvent.contextMenu(tiles()[0]);
+    expect(items()).toEqual(["Target this", "Target the card"]);
+    // The tile is the target already: greyed.
+    expect(screen.getByRole("menuitem", { name: "Target this" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Target the card" }));
+    await waitFor(() => expect(target()).toBe(bucketKey({ oracleId: "bolt" })));
+    // Nothing added: still the one tile.
+    expect(tiles()).toHaveLength(1);
   });
 
-  it("right-click at Full detail offers the card and the printing, selecting the bare counts held", async () => {
+  it("right-click at Full detail: this, the card, and the printing by its set", async () => {
     render(<Harness node={red} />);
     await drawn(1);
     grain("Full detail");
     await drawn(5);
-    const lp = tiles().find((t) => t.title.includes("condition LP"))!;
-    fireEvent.contextMenu(lp);
-    const items = screen.queryAllByRole("menuitem").map((b) => b.textContent);
-    expect(items).toEqual(expect.arrayContaining(["Select card", "Select printing"]));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Select printing" }));
-    // Bare M10 selected: its tile, not the LP one.
-    await waitFor(() => expect(tiles().filter((t) => t.classList.contains("selected")).map((t) => t.title)).toEqual([expect.stringMatching(/1× M10 146$/)]));
+    const lp = () => tiles().find((t) => t.title.includes("condition LP"))!;
+    fireEvent.click(lp());
+    fireEvent.contextMenu(lp());
+    expect(items()).toEqual(["Target this", "Target the card", "Target M10"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Target M10" }));
+    await waitFor(() => expect(target()).toBe(bucketKey({ oracleId: "bolt", printingId: "bolt-m10" })));
+    // The source stays the LP count.
+    expect(lp().classList.contains("selected")).toBe(true);
   });
 
-  it("draws the pin on a printing's tile of several counts, and toggles them all", async () => {
+  it("no pin on a tile: a collection's free tile says its printing is not recorded", async () => {
     render(<Harness node={red} />);
     await drawn(1);
     grain("Printings");
     await drawn(3);
-    const pin = m10Tile().querySelector<HTMLElement>(".tile-pin")!;
-    expect(pin.className).toContain("bound");
-    expect(pin.title).toContain("all 2 counts");
-    fireEvent.click(pin);
-    // Both M10 counts freed: they join the card's free tile, drawn as M10.
+    expect(document.querySelector(".tile-pin")).toBeNull();
+    const free = tiles().filter((t) => t.querySelector(".stand-in-badge")?.textContent === "printing not recorded");
+    expect(free).toHaveLength(1);
+    expect(m10Tile().querySelector(".stand-in-badge")).toBeNull();
+  });
+
+  it("a goal's free tile shows an unlocked lock instead, and no stand-in look", async () => {
+    render(<Harness node={wants} />);
     await drawn(2);
-    expect(badges().sort()).toEqual(["1×", "4×"]);
+    const free = tiles().find((t) => t.querySelector(".unlocked-set"))!;
+    expect(free).toBeDefined();
+    expect(free.classList.contains("stand-in")).toBe(false);
+    // The bound 2X2 is drawn plain.
+    expect(tiles().filter((t) => t.querySelector(".unlocked-set"))).toHaveLength(1);
   });
 });
 

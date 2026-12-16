@@ -1347,41 +1347,57 @@ a.external:hover {
   line-height: 1;
 }
 
-/* The pin: a count bound to its printing, or free (docs/inventory/buckets.md
-   → *Managing printings and binding*). On an asset's tile it is drawn only
-   where the count differs from its type's default, and on hover; on All
-   Magic's, inside the hover controls. Free reads as a faded pin. */
-.tile-pin {
-  width: 26px;
-  height: 26px;
+/* The carousel's pin: the target bound to its printing, or free
+   (docs/inventory/buckets.md → *The carousel as the count's editor*), in
+   the art's top corner. Free reads as a faded pin. */
+.carousel-pin {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.8);
   border-color: var(--border-strong);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
 }
 
-.tile-pin.free {
+.carousel-pin.free {
   filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* Free in a collection: the printing turned to will not be recorded. */
+.carousel .art.unrecorded {
   opacity: 0.45;
 }
 
-.card-tile > .tile-pin {
+/* Peek and swap, beside the source's number. */
+.count-source {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid var(--border-strong);
+}
+
+.art-preview .count-source button {
+  padding: 2px 6px;
+}
+
+/* A goal's free tile: an unlocked lock where the modern frame draws the set
+   symbol, right of the type line. Other frames miss it, accepted to start. */
+.unlocked-set {
   position: absolute;
-  top: 32px; /* below a finish badge */
-  right: 6px;
-  opacity: 0;
-}
-
-.card-tile > .tile-pin.exception,
-.card-tile:hover > .tile-pin {
-  opacity: 1;
-}
-
-.card-tile > .tile-pin.free.exception,
-.card-tile:hover > .tile-pin.free {
-  opacity: 0.6;
+  top: 55%;
+  right: 7%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  line-height: 1;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+  pointer-events: none;
 }
 
 /* The carousel previewing an asset's tile: Set or Reset over the art, shown

@@ -64,26 +64,11 @@ counts that differ only by suggestion (place1's Bolt: 1 and 3) draw as one
 free tile at Printings with no `−`, since neither is the bare card.
 
 - ⬜ **Stop making them**: `moveLines` and the lab refuse `shown_id` in a
-  collection; the pin's bound to free drops the printing there
-  (`rebound`).
+  collection. The carousel already makes none there (`targetBucket`); an
+  import or a move from a goal still can.
 - ⬜ **Migrate the lab**: drop `shown_id` from every collection's counts,
   merging those that then match. In `src-tauri/migrations`: close the lab
   first; dump to a new file before.
-
-### The source and the target — then
-
-The view holds a source bucket (∞ when unset) and a target bucket, both of
-the view's asset; every change is a move between them, never between
-places. Designed, model and UI (`docs/inventory/buckets.md` → *The
-carousel as the count's editor*, and *Managing printings and binding* for
-the tile without a pin); each *Built differently* there is what to change.
-
-- ⬜ **Build it**: the source and target as view state, selection by
-  equality with the source, All Magic's tile selecting from ∞; the
-  carousel's pin, peek and swap; right-click's *Target …* items; the
-  pool's `+`/`×` in the carousel; Set committing the move.
-- ⬜ **Drop the tile's pin**, its binding drawn instead: *printing not
-  recorded* in a collection, the unlocked lock in a goal.
 
 ### Search semantics: *some* and *all* — next
 

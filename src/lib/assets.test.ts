@@ -21,9 +21,6 @@ import {
   setChecks,
   checkedContents,
   allMagicSuggestions,
-  bindsByDefault,
-  rebound,
-  reprinted,
   suggestInAllMagic,
   missesGoal,
   baseRefusal,
@@ -504,28 +501,21 @@ describe("the lab's assets, for display", () => {
   });
 
   it("binds and frees a count, and Sets its printing, by moving it whole", async () => {
-    expect([bindsByDefault("place"), bindsByDefault("checklist"), bindsByDefault("list pool")]).toEqual([true, false, false]);
     const box = await createAsset(sqlOver(db), "root", "place", { name: "Box" });
     db.exec(`INSERT INTO lines (asset_id, oracle_id, shown_id, qty) VALUES ('${box}', 'sol', 'sol-c21', 2)`);
     db.exec(`INSERT INTO lines (asset_id, oracle_id, printing_id, qty) VALUES ('${box}', 'sol', 'sol-cmr', 1)`);
     const rows = () => db.prepare("SELECT printing_id, shown_id, qty FROM lines WHERE asset_id = ? ORDER BY printing_id, shown_id").all(box);
     const free = { oracleId: "sol", shownId: "sol-c21", attrs: {} };
-    // Free to bound: its suggestion becomes its printing.
-    expect(rebound(free, "sol-cmr")).toEqual({ oracleId: "sol", printingId: "sol-c21", attrs: {} });
-    // Bound to free: its printing kept as the suggestion.
-    expect(rebound({ oracleId: "sol", printingId: "sol-cmr", attrs: {} }, "x")).toEqual({ oracleId: "sol", shownId: "sol-cmr", attrs: {} });
-    // No suggestion: bound to the printing drawn.
-    expect(rebound({ oracleId: "sol", attrs: {} }, "sol-cmr")).toEqual({ oracleId: "sol", printingId: "sol-cmr", attrs: {} });
 
-    // Set, free: the suggestion changes, the count stays free.
-    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: free }, { assetId: box, bucket: reprinted(free, "sol-cmr") }, 2);
+    // Into another suggestion: the count stays free.
+    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: free }, { assetId: box, bucket: { ...free, shownId: "sol-cmr" } }, 2);
     expect(rows()).toEqual([
       { printing_id: "", shown_id: "sol-cmr", qty: 2 },
       { printing_id: "sol-cmr", shown_id: "", qty: 1 },
     ]);
-    // Bound now: it joins the count already of that printing.
+    // Into the printing, bound: it joins the count already of that printing.
     const now = { oracleId: "sol", shownId: "sol-cmr", attrs: {} };
-    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: now }, { assetId: box, bucket: rebound(now, "x") }, 2);
+    await moveLines(sqlOver(db), sqlOver(cards), { assetId: box, bucket: now }, { assetId: box, bucket: { oracleId: "sol", printingId: "sol-cmr", attrs: {} } }, 2);
     expect(rows()).toEqual([{ printing_id: "sol-cmr", shown_id: "", qty: 3 }]);
   });
 

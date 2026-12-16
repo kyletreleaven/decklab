@@ -171,7 +171,7 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   inside it, and decks by their zones, recursively. A folder inside one
   counts for nothing, so what counts is where you put it. Drawn like a
   place, with search, filters and *Show not in*; each copy says which place
-  it is in, and its buttons, pin and editor act on that place
+  it is in, and its buttons and editor act on that place
 - **Find this card in…**: a dialog of every asset with a count of the card,
   under what its counts say — held in (places), asked for by (checklists),
   listed in (pools) — each count its own row; read from the lab, no
@@ -205,27 +205,32 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   library file (`[all_magic]`), and used by every view for a free bucket of
   the card where nothing closer says
 - **Managing printings and binding** (`docs/inventory/buckets.md`):
-  - On an asset's tile the carousel is the count's **editor**: its printing,
-    and under it finish, condition, signed, altered and note, all staged;
-    over the art a transfer `⇤ ← 3 │ 1 → ⇥` choosing how many change (a
-    split), **Set** committing, **Reset** dropping it all. A target held
-    already starts from the split as it is. A hover keeps what is staged;
-    a selection ends it.
-  - Right-click another tile of the card, *Set as carousel target*: its
-    count staged as where the copies go. Within one place.
-  - The **pin** 📌: on an asset's tile, bound or free, toggled; drawn only
-    where a count differs from its type's default (a place binds), else on
-    hover. A tile of several counts has it wherever they share a binding —
-    every tile at Printings and Full detail — and toggles them all.
-  - On All Magic's tile at Printings the carousel does not rotate.
+  - **A source and a target**: the selected tile's display bucket is the
+    source, outlined where a tile's bucket *is* it; the carousel shows the
+    target, staged — its printing, its **pin** 📌 (bound or free; free in a
+    collection dims the art, in a goal keeps the printing as the
+    suggestion), and under it finish, condition, signed, altered and note.
+    Over the art a slider `⇤ ← 3 │ 1 → ⇥` moves copies between them, **Set**
+    committing, **Reset** dropping it all; 🔍 peeks at the source, ⇄ swaps
+    them. A move stays in one place, a sum's only where that is
+    unambiguous. A hover keeps what is staged; a selection ends it.
+  - **From ∞**: All Magic's tile behind a place or checklist selects with
+    the source ∞, the target its bucket — select, slide, Set adds any form.
+  - Right-click a tile of the source's card, *Target this*, *Target the
+    card* (Printings, Full detail), *Target M10* (Full detail): the target,
+    never an add.
+  - **No pin on a tile**: a collection's free tile is badged *printing not
+    recorded*, a goal's has an unlocked lock where the set symbol is.
+  - A list pool's carousel has the member's `+` / `×`, at once.
+  - On All Magic's tile alone the carousel picks the display printing; at
+    Printings it does not rotate.
   - The carousel marks the printings the view's search matches (●), and
     *Matching* steps through those alone: decided locally, one request per
     card where the compiler refuses the search.
   - **A tile is one bucket at its grain**: an asset tile's `−`/`+` act on
     what its grain keeps — at Cards the card, unbound; at Printings that
     printing — and `−` takes only that exact bucket, absent once none is
-    left. Right-click *Add as card* at Printings and Full detail, *Add as
-    printing* at Full detail, each *Select…* where the place has it.
+    left.
   - **All Magic behind, a tile adds what it is**: at Cards the card,
     unbound; at Printings that printing, bound, and the card's
     **any-printing** tile leading its printings, adding it free, wherever
@@ -244,11 +249,10 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   has its buttons greyed
 - **Cards | Printings | Full detail:** a place or a collection drawn a tile
   per card, per printing, or per count — finish, attributes and binding
-  apart, so every tile is one count, and the carousel's editor and the pin
-  work on all of them. One grain shared with the pool panel drawing All
-  Magic behind, which draws Full detail at Printings, the copies a tile a
-  count. Checklists and list pools are always a tile a count; decks, by
-  zone. On a tile of several counts the editor says to switch
+  apart, so every tile is one count. One grain shared with the pool panel
+  drawing All Magic behind, which draws Full detail at Printings, the
+  copies a tile a count. Checklists and list pools are always a tile a
+  count; decks, by zone
 - **Searching an asset:** places, checklists and pools have the search bar
   and filters, answered locally with no requests. A line with no printing
   recorded never matches a printing-level term like `s:` or `r:`, either

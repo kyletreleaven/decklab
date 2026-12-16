@@ -323,38 +323,18 @@ usually binds, but only because that is where the target usually is.
 **Reset** navigates the carousel back to the tile's printing — what the
 layers above resolve it to — ending the preview; nothing is stored.
 
-*Built differently*: Set acts on the selected count by its kind — a goal's
-free line stores the suggestion; a collection's free line, or a bound
-line, takes the printing (*these copies are M10*), merging into a line of
-that printing if there is one.
-
-**The pin carries binding**, on an asset's tile:
-
-- It says the line is bound, and toggles it: free
-  to bound binds to the printing drawn. Bound to free, in a goal, keeps the
-  printing as the suggestion; in a collection drops it — *I do not know
-  which printing these are* — and the line is drawn by the layers below. A tile of several counts has it wherever they share a
-  binding, and toggles them all — always, at Printings and Full detail,
-  where a printing's tile is all bound and a card's free tile all free; at
-  Cards only when they agree. Not one transaction: a refusal stops, saying
-  how many changed, and a second click finishes.
-- It is a shortcut for a move, as `+` and `−` are: all of each bucket
-  projecting into the tile, to that bucket with its binding inverted —
-  bound and free in a collection, bound and suggested in a goal. Unlike
-  `−`, not only the tile's own bucket.
-
-**Defaults by asset type**: a place binds, since a copy you hold is some
-printing; a checklist or pool is free, since a wishlist means *any Bolt*.
-To keep the wall quiet, **a pin marks the exception**: it is drawn only
-where a line differs from its type's default — a free line in a place, a
-bound one in a checklist — and otherwise on hover.
-
-**Designed, to replace the above: the tile has no pin.** Binding is the
+**The tile has no pin** (built; it had one, removed). Binding is the
 carousel's pin (*The carousel as the count's editor*): select, pin, Set.
 That gives up the one click on the tile, and rebinding every bucket of a
 tile at once, done instead bucket by bucket. **A first answer, open to
-reversal** once used: the tile's pin would come back as the shortcut above. Without
-the pin, **the tile shows its binding by look**, bound drawn plain:
+reversal** once used. Back, the tile's pin would be a shortcut for a move,
+as `+` and `−` are: all of each bucket projecting into the tile, to that
+bucket with its binding inverted — bound and free in a collection, bound
+and suggested in a goal; unlike `−`, not only the tile's own bucket. It
+was drawn only where a count differed from its type's default — a place
+binds, a checklist or pool is free — and otherwise on hover.
+
+Without the pin, **the tile shows its binding by look**, bound drawn plain:
 
 | free tile | look |
 | --- | --- |
@@ -395,17 +375,13 @@ to add the card free. Its **display bucket** (`Tile.bucket`) is what the grain k
 - **The other binding, from the right-click menu**: it sets the carousel's
   **target** to the **bare** bucket — no finish, no attributes — and the
   slider makes the move (*The carousel as the count's editor*). It never
-  adds. By grain:
+  adds. By grain, beside *Target this* (the tile's own bucket):
 
   | grain | menu |
   | --- | --- |
-  | Cards | nothing: add a printing from Printings, or the card panel's `+` |
+  | Cards | nothing more: add a printing from Printings, or the card panel's `+` |
   | Printings | *Target the card* |
   | Full detail | *Target the card*, *Target M10* |
-
-  *Built differently*: the items add the bare bucket — *Add as card*, *Add
-  as printing* — and where the destination already has it become *Select
-  card* / *Select printing*, selecting that bucket's tile.
 - **No pin and no mode on All Magic's tile.** Bound or free is which tile
   you add from. (It had a pin, built: whether `+` added the printing shown
   or the card. It goes.)
@@ -419,10 +395,9 @@ to add the card free. Its **display bucket** (`Tile.bucket`) is what the grain k
 The card panel's `− n +` keep adding the carousel's printing, bound, to
 the target.
 
-**The carousel as the count's editor.** The editor is built; the model it
-is described in here — a source and a target — is designed, not built
-(*The source and the target*, in `TODO.md`). Where the build differs, the
-end of this part says how.
+**The carousel as the count's editor** (built; untested in the app). The
+selection is a source and a target (`lib/selection.ts`), the move worked
+out in App (`countEdit`).
 
 The view holds **two buckets as state**, both of the **view's asset** (in
 a sum, of one of its places — below):
@@ -541,30 +516,18 @@ arrows, and loses nothing: back on the selected card, the carousel opens
 on the target, the split as left. Only a new selection, Set or Reset ends
 it (bug 014 was the carousel keeping it alone).
 
-*Built differently*:
-
-- The staged edit lives with the **selected count**, not a source bucket:
-  a tile of several counts cannot be edited, and *Set as carousel target*
-  is refused where no single count is selected.
-- The source is never ∞: All Magic's tiles add through `+` alone, and
-  right-click adds (*A tile is one bucket at its grain*).
-- No carousel pin: binding is the tile's pin, and Set's rules by kind
-  (*Managing printings and binding*).
-- Selection outlines a tile holding the selected counts, not one whose
-  bucket equals the source.
-
 A split by printing alone can also be done at Printings: `+` on the
 printing's candidate, `−` on the card's free tile. A split by finish or
-attributes cannot, All Magic having no *LP* to add; it needs the transfer.
+attributes cannot, All Magic having no *LP* to add; it needs the slider.
 
 **The top of the card panel goes** (done: removed). Its list of the card's
 counts in the asset (`BucketsSection`) did four jobs, each now elsewhere:
 
 | Job | Now |
 | --- | --- |
-| a count's printing, bound or free | the carousel's Set, and the pin |
-| its finish and attributes, and splits | the carousel's editor and its transfer |
-| a tile of several counts | the **Full detail** grain, a tile a count, so every tile is one count to edit; at a coarser grain such a tile's editor is disabled, saying so |
+| a count's printing, bound or free | the carousel: rotate, its pin, Set |
+| its finish and attributes, and splits | the carousel's editor and its slider |
+| a tile of several counts | its display bucket is the source; the others at a finer grain, down to **Full detail**, a tile a count |
 | where else the card is (`FindSection`, for a deck's missing card; removed) | **Find this card in…**, a dialog |
 
 **Find this card in…** (built, but for All Magic's tiles and the goal's

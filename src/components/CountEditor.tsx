@@ -65,28 +65,52 @@ export function CountFieldsRow({
 }
 
 /**
- * Over the carousel's art while something is staged: the transfer — the
- * count left, the bucket it would become right, `⇤ ← → ⇥` moving copies
- * between them — then Set, which commits it, and Reset, which drops it all.
+ * Over the carousel's art while something is staged: the slider — the
+ * source left, the target right, `⇤ ← → ⇥` moving copies between them —
+ * with peek and swap beside the source's number, then Set, which commits
+ * it, and Reset, which drops it all. From ∞ the source is `∞`, and *all
+ * right* is not offered.
  */
 export function CountOverlay({
   transfer,
   onCross,
+  onPeek,
+  onSwap,
   set,
   onSet,
   onReset,
 }: {
-  /** Absent: nothing to split — a target the count already is, or one copy and none held. */
+  /** Absent: nothing to split — the target is the source, or one copy and none held. */
   transfer?: { left: number; right: number; crossing: number };
   /** The number crossing, as the arrows leave it; ±Infinity for all. */
   onCross: (n: number) => void;
+  /** The source drawn while hovered. Absent from ∞, which cannot be drawn. */
+  onPeek?: (on: boolean) => void;
+  /** Source and target exchanged. Absent where it cannot be: from ∞, or no move to scope. */
+  onSwap?: () => void;
   /** Set's state: disabled, and why, or what it will do. */
   set: { disabled: boolean; title: string };
   onSet: () => void;
   onReset: () => void;
 }) {
+  const endless = !!transfer && !Number.isFinite(transfer.left);
   return (
     <div className="art-preview">
+      {(onPeek || onSwap) && (
+        <span className="count-source">
+          <button
+            title={onPeek ? "Peek: the source, while hovered" : "From ∞: nothing to draw"}
+            disabled={!onPeek}
+            onMouseEnter={() => onPeek?.(true)}
+            onMouseLeave={() => onPeek?.(false)}
+          >
+            🔍
+          </button>
+          <button title={onSwap ? "Swap source and target" : "Nothing to swap"} disabled={!onSwap} onClick={onSwap}>
+            ⇄
+          </button>
+        </span>
+      )}
       {transfer && (
         <span className="count-transfer">
           <button title="All stay as they are" disabled={transfer.right === 0} onClick={() => onCross(-Infinity)}>
@@ -95,15 +119,17 @@ export function CountOverlay({
           <button title="One fewer changes" disabled={transfer.right === 0} onClick={() => onCross(transfer.crossing - 1)}>
             ←
           </button>
-          <span className="count-split" title="Left as they are │ changed">
-            {transfer.left} │ {transfer.right}
+          <span className="count-split" title={endless ? "From ∞ │ the target" : "The source │ the target"}>
+            {endless ? "∞" : transfer.left} │ {transfer.right}
           </span>
           <button title="One more changes" disabled={transfer.left === 0} onClick={() => onCross(transfer.crossing + 1)}>
             →
           </button>
-          <button title="All change" disabled={transfer.left === 0} onClick={() => onCross(Infinity)}>
-            ⇥
-          </button>
+          {!endless && (
+            <button title="All change" disabled={transfer.left === 0} onClick={() => onCross(Infinity)}>
+              ⇥
+            </button>
+          )}
         </span>
       )}
       <span className={set.disabled ? "hint-wrap" : undefined} title={set.title}>
@@ -114,6 +140,22 @@ export function CountOverlay({
       <button title="Drop everything staged: back to the tile's own" onClick={onReset}>
         Reset
       </button>
+    </div>
+  );
+}
+
+/**
+ * A pool's carousel: the target a member, in or out — the pool tile's own
+ * `+` / `×`, at once, since staging one yes or no for Set would be ceremony.
+ */
+export function MemberToggle({ held, why, onToggle }: { held: boolean; why: string | null; onToggle: () => void }) {
+  return (
+    <div className="art-preview">
+      <span className={why ? "hint-wrap" : undefined} title={why ?? (held ? "Remove from the pool" : "Add to the pool")}>
+        <button disabled={!!why} onClick={onToggle}>
+          {held ? "×" : "+"}
+        </button>
+      </span>
     </div>
   );
 }

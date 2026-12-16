@@ -3,47 +3,51 @@ import type { CountFields } from "./countEdit";
 import type { Card } from "./types";
 
 /**
- * The selected tile, and everything staged on it, as one value: the card,
- * whose counts it stands for, where the carousel is, and the count's edit
- * (docs/inventory/buckets.md → *The carousel as the count's editor*). One
- * reducer, so a selection, Set or Reset changes all of it or none — the
- * pieces kept apart and synced drifted (bugs 012, 014).
+ * The selection, and everything staged on it, as one value: the card, the
+ * **source** and the **target** — two buckets of the view's asset, every
+ * edit a move of copies from one to the other (docs/inventory/buckets.md →
+ * *The carousel as the count's editor*). One reducer, so a selection, Set
+ * or Reset changes all of it or none — the pieces kept apart and synced
+ * drifted (bugs 012, 014).
  */
-
-/** A count, and its place: the source, or in a sum the place holding it. */
-export interface Count {
-  bucket: Bucket;
-  homeId: string;
-}
 
 /**
- * The selected tile's counts: which asset, which card, and the counts the
- * tile is — what it *is*, at any grain, so a tile is drawn selected when it
- * holds one of them (bug 018). None for a deck's missing card.
+ * A bucket and its place: the asset, or in a sum the place holding it —
+ * null where a sum holds it in several, and no move can be scoped to one.
  */
+export interface Count {
+  bucket: Bucket;
+  homeId: string | null;
+}
+
+/** What is selected in an asset's view: its card, and the source. */
 export interface Lines {
-  sourceId: string;
+  /** The view's asset. */
+  assetId: string;
   oracleId: string;
   /** A deck's slot the card is missing from. */
   missing: boolean;
-  counts: Count[];
+  /**
+   * The source: the selected tile's display bucket. Null is **∞** — All
+   * Magic's tile behind the asset, every bucket without end.
+   */
+  from: Count | null;
 }
-
-/** The tile's one count, where it is one: what the carousel's editor and Set change. */
-export const oneCount = (l: Lines | null): Count | undefined => (l?.counts.length === 1 ? l.counts[0] : undefined);
 
 export interface Selection {
   card: Card | null;
   /** All Magic's tile at Printings: the carousel does not rotate on it. */
   fixed: boolean;
-  /** Null: All Magic's tile, or none — no asset's counts selected. */
+  /** Null: All Magic alone, or nothing — no asset's source. */
   lines: Lines | null;
-  /** Where the carousel is: a printing chosen, null at the tile's own (or the target's). */
+  /** Where the carousel is: a printing chosen, null at the target's own. */
   at: Card | null;
-  /** The count's fields as edited; null, untouched. */
+  /** The target's fields as edited; null, untouched. */
   fields: CountFields | null;
-  /** Another count chosen as the target (*Set as carousel target*). */
+  /** The target, where it is not the source: a bucket, drawn as `card`. */
   target: { bucket: Bucket; card: Card } | null;
+  /** The carousel's pin: the target bound or free; null, as its bucket is. */
+  bound: boolean | null;
   /** How many cross; undefined, untouched (`countEdit.transfer`). */
   crossing: number | undefined;
 }
@@ -55,26 +59,35 @@ export const NO_SELECTION: Selection = {
   at: null,
   fields: null,
   target: null,
+  bound: null,
   crossing: undefined,
 };
 
 export type SelectionAction =
-  /** A tile chosen. `lines` given replaces the counts; absent, keeps them. Ends any staged edit. */
-  | { type: "select"; card: Card; fixed?: boolean; lines?: Lines | null }
-  /** The chosen tile's counts, reported by an asset's view. */
+  /**
+   * A tile chosen. `lines` given replaces the source; absent, keeps it.
+   * `target` given starts the target there (All Magic's tile: from ∞).
+   * Ends any staged edit.
+   */
+  | { type: "select"; card: Card; fixed?: boolean; lines?: Lines | null; target?: { bucket: Bucket; card: Card } }
+  /** The chosen tile's source, reported by an asset's view. */
   | { type: "lines"; lines: Lines }
   /** The carousel turned to `printing`. */
   | { type: "choose"; printing: Card }
   | { type: "fields"; fields: CountFields }
   | { type: "cross"; crossing: number }
-  /** Another count staged as the target: its printing shown, the fields its own, the split kept. */
+  /** The carousel's pin. */
+  | { type: "bind"; bound: boolean }
+  /** Another bucket as the target: its printing shown, the fields and pin its own, the split kept. */
   | { type: "target"; bucket: Bucket; card: Card }
-  /** Set committed all of the count: the selection follows it. */
-  | { type: "moved"; card: Card; bucket: Bucket }
+  /** Source and target exchanged: `from`, the target as it would be, is the source, drawn as `card`. */
+  | { type: "swap"; from: Count; card: Card }
+  /** Set committed all of the source: the selection follows it. */
+  | { type: "moved"; card: Card; bucket: Bucket; homeId: string }
   /** Reset, or Set of a split: everything staged dropped, the selection where it was. */
   | { type: "reset" };
 
-const UNSTAGED = { at: null, fields: null, target: null, crossing: undefined } as const;
+const UNSTAGED = { at: null, fields: null, target: null, bound: null, crossing: undefined } as const;
 
 export function selection(s: Selection, a: SelectionAction): Selection {
   switch (a.type) {
@@ -85,6 +98,7 @@ export function selection(s: Selection, a: SelectionAction): Selection {
         card: a.card,
         fixed: !!a.fixed,
         lines: a.lines === undefined ? s.lines : a.lines,
+        target: a.target ?? null,
       };
     case "lines":
       return { ...s, lines: a.lines };
@@ -97,36 +111,47 @@ export function selection(s: Selection, a: SelectionAction): Selection {
       return { ...s, fields: a.fields };
     case "cross":
       return { ...s, crossing: a.crossing };
+    case "bind":
+      return { ...s, bound: a.bound };
     case "target":
-      return { ...s, at: null, fields: null, target: { bucket: a.bucket, card: a.card } };
+      return { ...s, at: null, fields: null, bound: null, target: { bucket: a.bucket, card: a.card } };
+    case "swap": {
+      if (!s.lines?.from || !s.card) return s;
+      return {
+        ...s,
+        ...UNSTAGED,
+        card: a.card,
+        lines: { ...s.lines, from: a.from },
+        target: { bucket: s.lines.from.bucket, card: s.card },
+        // The same copies crossing, now the other way.
+        crossing: s.crossing === undefined ? undefined : -s.crossing,
+      };
+    }
     case "moved":
       return {
         ...s,
         ...UNSTAGED,
         card: a.card,
-        lines: s.lines && {
-          ...s.lines,
-          counts: [{ bucket: a.bucket, homeId: oneCount(s.lines)?.homeId ?? s.lines.sourceId }],
-        },
+        lines: s.lines && { ...s.lines, from: { bucket: a.bucket, homeId: a.homeId } },
       };
     case "reset":
-      return { ...s, ...UNSTAGED };
+      // From ∞ the target is what was selected: Reset keeps it.
+      return { ...s, ...UNSTAGED, target: s.lines && s.lines.from === null ? s.target : null };
   }
 }
 
-/** Anything staged: the carousel turned, a field, a target, a split. */
+/** Anything staged: the carousel turned, a field, the pin, a target, a split. */
 export const isStaged = (s: Selection): boolean =>
-  !!s.at || !!s.fields || !!s.target || s.crossing !== undefined;
+  !!s.at || !!s.fields || s.bound !== null || !!s.target || s.crossing !== undefined;
 
 /** The printing the carousel shows on the selected card; null, the card's own. */
 export const carouselAt = (s: Selection): Card | null => s.at ?? s.target?.card ?? null;
 
 /**
- * Whether a tile holding `counts` is drawn selected: it holds one of the
- * selected counts, at its place — at any grain, since a tile is its counts
- * (bug 018). The asset's and source's to check before: this is the counts.
+ * Whether a tile is the source: its display bucket *is* the source's, in
+ * its place — equal, not merely holding it, so a source no tile of the view
+ * draws outlines none.
  */
-export function holdsSelected(counts: Count[], selected: Count[]): boolean {
-  const keys = new Set(selected.map((c) => `${c.homeId}\u0000${bucketKey(c.bucket)}`));
-  return counts.some((c) => keys.has(`${c.homeId}\u0000${bucketKey(c.bucket)}`));
+export function isSource(tile: Count, from: Count | null | undefined): boolean {
+  return !!from && from.homeId === tile.homeId && bucketKey(from.bucket) === bucketKey(tile.bucket);
 }

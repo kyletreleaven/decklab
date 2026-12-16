@@ -63,10 +63,12 @@ export function CardDetail({
   /**
    * The carousel as the selected count's editor (docs/inventory/buckets.md →
    * *The carousel as the count's editor*): `overlay` over the art while
-   * something is staged — the transfer, Set, Reset — and `fields` under the
-   * carousel, its finish and attributes. Absent, the carousel only browses.
+   * something is staged — the slider, Set, Reset — `pin`, the target's
+   * binding, in the art's corner, `dimArt` where the printing turned to
+   * will not be recorded, and `fields` under the carousel, its finish and
+   * attributes. Absent, the carousel only browses.
    */
-  countEditor?: { overlay: ReactNode; fields: ReactNode } | null;
+  countEditor?: { overlay: ReactNode; pin?: ReactNode; dimArt?: boolean; fields: ReactNode } | null;
   /**
    * Where the carousel is: a printing of `card`, null its own. The app's to
    * say — the selection's, staged edit and all — so nothing here drifts from
@@ -418,8 +420,9 @@ export function CardDetail({
             card={shown}
             size="normal"
             face={face}
-            className="art"
+            className={countEditor?.dimArt ? "art unrecorded" : "art"}
           />
+          {countEditor?.pin}
 
           {/* Only for cards that actually have a second image. Split and
               aftermath cards keep both halves on one image and get no button. */}

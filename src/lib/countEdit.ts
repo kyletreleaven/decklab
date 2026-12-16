@@ -1,4 +1,4 @@
-import { reprinted, type Bucket } from "./assets";
+import type { Bucket } from "./assets";
 
 /**
  * The carousel as a count's editor (docs/inventory/buckets.md → *Managing
@@ -35,12 +35,32 @@ export function fieldsOf(b: Bucket): CountFields {
 }
 
 /**
- * The bucket `from` would become: `printingId` (null, its own) stored as its
- * binding says — bound, its printing; free, its suggestion — and the fields.
- * Attributes outside the fixed set are kept as they are.
+ * The target the carousel shows: `from` turned to `printingId` (null, its
+ * own), bound or free as the carousel's pin says (`bound` null, as `from`
+ * is), and the fields. Bound takes the printing — the one turned to, else
+ * `from`'s, else `drawn`. Free in a goal keeps it as the suggestion; free in
+ * a collection drops it, a collection suggesting nothing. Attributes outside
+ * the fixed set are kept as they are.
  */
-export function editedBucket(from: Bucket, printingId: string | null, f: CountFields): Bucket {
-  const { finish: _f, attrs: _a, ...base } = printingId ? reprinted(from, printingId) : from;
+export function targetBucket(
+  from: Bucket,
+  o: { printingId: string | null; bound: boolean | null; drawn: string; suggests: boolean },
+  f: CountFields,
+): Bucket {
+  const { printingId: was, shownId: shown, finish: _f, attrs: _a, ...card } = from;
+  const binds = o.bound ?? !!was;
+  const printing = o.printingId ?? was ?? shown;
+  const base: Bucket = binds
+    ? { ...card, printingId: printing ?? o.drawn }
+    : o.suggests && printing
+      ? { ...card, shownId: printing }
+      : card;
+  return withFields(from, base, f);
+}
+
+/** `to` given the fields; attributes of `from` outside the fixed set kept. */
+function withFields(from: Bucket, to: Bucket, f: CountFields): Bucket {
+  const { finish: _f, attrs: _a, ...base } = to;
   const { condition: _c, signed: _s, altered: _al, note: _n, ...others } = from.attrs ?? {};
   const attrs = Object.fromEntries(
     Object.entries({
@@ -60,14 +80,16 @@ export function editedBucket(from: Bucket, printingId: string | null, f: CountFi
  * undefined is untouched — all for a new target, so rotating and pressing
  * Set moves the whole count; none for one there is a tile for, so Set does
  * nothing by accident. Touched, it is kept across targets and clamped to
- * what each allows; ±Infinity are *all right* and *all left*.
+ * what each allows; ±Infinity are *all right* and *all left*. From ∞,
+ * `fromQty` is Infinity, and *all right* is not offered.
  */
 export function transfer(
   fromQty: number,
   targetQty: number,
   crossing: number | undefined,
 ): { crossing: number; left: number; right: number } {
-  const wanted = crossing ?? (targetQty > 0 ? 0 : fromQty);
+  // From ∞ (`fromQty` Infinity) *all* means nothing: a new target takes one.
+  const wanted = crossing ?? (targetQty > 0 ? 0 : Number.isFinite(fromQty) ? fromQty : 1);
   const c = Math.max(-targetQty, Math.min(fromQty, wanted)) || 0; // never -0
   return { crossing: c, left: fromQty - c, right: targetQty + c };
 }

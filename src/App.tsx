@@ -8,9 +8,9 @@ import {
   type ReactNode,
 } from "react";
 import { CardDetail } from "./components/CardDetail";
-import { ANY_FINISHES, CountFieldsRow, CountOverlay } from "./components/CountEditor";
-import { editedBucket, fieldsOf, transfer } from "./lib/countEdit";
-import { carouselAt, isStaged, NO_SELECTION, oneCount, selection } from "./lib/selection";
+import { ANY_FINISHES, CountFieldsRow, CountOverlay, MemberToggle } from "./components/CountEditor";
+import { fieldsOf, targetBucket, transfer } from "./lib/countEdit";
+import { carouselAt, isStaged, NO_SELECTION, selection } from "./lib/selection";
 import { DeckView } from "./components/DeckView";
 import { ExportDialog, type Export } from "./components/ExportDialog";
 import { ImportDialog, type ImportTarget } from "./components/ImportDialog";
@@ -215,6 +215,21 @@ export default function App() {
    */
   const selectFromPool = useCallback((card: Card, how?: { fixed?: boolean }) => {
     dispatch({ type: "select", card, fixed: how?.fixed, lines: null });
+  }, []);
+  /**
+   * All Magic's tile chosen behind an asset that takes copies: the source
+   * is ∞, the target the tile's bucket — a printing's, or the card's, any
+   * printing (docs/inventory/buckets.md → *The carousel as the count's
+   * editor*). The carousel turns: the target is the asset's to choose.
+   */
+  const selectBehind = useCallback((asset: { id: string }, card: Card, how?: { fixed?: boolean }) => {
+    const bucket: Bucket = how?.fixed ? { oracleId: card.oracleId, printingId: card.id } : { oracleId: card.oracleId };
+    dispatch({
+      type: "select",
+      card,
+      lines: { assetId: asset.id, oracleId: card.oracleId, missing: false, from: null },
+      target: { bucket, card },
+    });
   }, []);
   /** The search of the view in front, for the carousel to mark what matches. */
   const [viewSearch, setViewSearch] = useState("");
@@ -515,7 +530,7 @@ export default function App() {
   const [behindShown, setBehindShown] = useState<Set<string>>(new Set());
   const linesSource =
     view.kind === "asset" && selectedLines && selectedCard?.oracleId === selectedLines.oracleId
-      ? (assetById.get(selectedLines.sourceId) ?? null)
+      ? (assetById.get(selectedLines.assetId) ?? null)
       : null;
   /** n of one bucket to another, in the selected tile's asset — in a sum, the bucket's place. Throws, for the editor to say why. */
   const moveBucket = async (assetId: string, from: Bucket, to: Bucket, n: number) => {
@@ -542,66 +557,95 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countsOf, targetVersion]);
   /**
-   * The carousel as the selected count's editor (docs/inventory/buckets.md →
-   * *The carousel as the count's editor*): the count, the bucket the staged
-   * edit would make it, whether one is held already, and the split. Null
-   * where the tile is no single count, or the count is gone. A pin toggled
-   * reports the count's new key, so the editor keeps up with it.
+   * The carousel as the editor (docs/inventory/buckets.md → *The carousel as
+   * the count's editor*): a move of copies from the source — the selected
+   * tile's bucket, or ∞ — to the target the carousel shows, both in one
+   * place of the asset. Null with no asset's source selected.
    */
   const countEdit = (() => {
-    const sole = oneCount(selectedLines);
-    if (!linesSource || !sole || !selectedCounts) return null;
-    const key = bucketKey(sole.bucket);
-    const one = selectedCounts.find((r) => bucketKey(r.bucket) === key && (r.place?.id ?? linesSource.id) === sole.homeId);
-    if (!one) return null;
-    const home = one.place?.id ?? linesSource.id;
-    // What the edit starts from: the count itself, or a target chosen from its tiles.
-    const base = sel.target?.bucket ?? one.bucket;
+    if (!linesSource || !selectedLines || !selectedCounts || !selectedCard) return null;
+    const from = selectedLines.from;
+    const base = sel.target?.bucket ?? from?.bucket;
+    if (!base) return null;
+    const placeOf = (r: (typeof selectedCounts)[number]) => r.place?.id ?? linesSource.id;
+    const rowsOf = (b: Bucket) => selectedCounts.filter((r) => bucketKey(r.bucket) === bucketKey(b));
+    // A goal's free bucket keeps its printing as the suggestion; a collection's never does.
+    const suggests = isA(linesSource.type, "checklist");
+    const shown = sel.at ?? sel.target?.card ?? selectedCard;
     const fields = sel.fields ?? fieldsOf(base);
-    const to = editedBucket(base, sel.at?.id ?? null, fields);
-    const same = bucketKey(to) === bucketKey(one.bucket);
-    const held = selectedCounts.find(
-      (r) => bucketKey(r.bucket) === bucketKey(to) && (r.place?.id ?? linesSource.id) === home,
-    );
-    const split = transfer(one.qty, held?.qty ?? 0, sel.crossing);
+    const to = targetBucket(base, { printingId: sel.at?.id ?? null, bound: sel.bound, drawn: shown.id, suggests }, fields);
+    const toRows = rowsOf(to);
+    // The move's one place, unambiguously, or none: from the source, or from ∞ the target's.
+    const places = new Set(toRows.map(placeOf));
+    let home: string | null = null;
+    let why: string | null = null;
+    if (from) {
+      home = from.homeId;
+      if (!home) why = "Held in several places: open one to change it";
+      else if ([...places].some((p) => p !== home)) why = "The target is held in another place too: open the place to change it";
+    } else if (linesSource.type !== "sum") home = linesSource.id;
+    else if (places.size === 1) home = [...places][0];
+    else why = places.size ? "Held in several places: open one to add to it" : "In none of its places yet: open one to add to it";
+    const qtyIn = (rows: typeof toRows) => rows.filter((r) => placeOf(r) === home).reduce((n, r) => n + r.qty, 0);
+    const fromQty = from ? qtyIn(rowsOf(from.bucket)) : Infinity;
+    const held = qtyIn(toRows);
+    const same = !!from && bucketKey(to) === bucketKey(from.bucket);
+    const split = transfer(fromQty, held, sel.crossing);
     // A finish the printing does not come in: only where the printing is known.
-    const printing =
-      sel.at ??
-      (sel.target ? (base.printingId ? sel.target.card : null) : one.bucket.printingId === selectedCard?.id ? selectedCard : null);
+    const printing = to.printingId === shown.id ? shown : null;
     const finishes = (printing?.data.finishes as string[] | undefined) ?? ANY_FINISHES;
     const badFinish = !!printing && fields.finish !== "" && !finishes.includes(fields.finish);
-    return { one, home, fields, to, same, held, split, printing, finishes, badFinish };
+    return { from, fromQty, home, why, shown, fields, to, same, held, split, suggests, printing, finishes, badFinish };
   })();
   const staged = isStaged(sel);
+  /** n of a bucket added to a place from ∞, or taken back to it. */
+  const stepBucket = async (assetId: string, bucket: Bucket, n: number) => {
+    const asset = assetById.get(assetId);
+    try {
+      if (asset) for (let i = 0; i < Math.abs(n); i++) await stepTarget(labSql, asset, bucket, n > 0 ? 1 : -1);
+    } finally {
+      await reloadAssets();
+      setTargetVersion((v) => v + 1);
+    }
+  };
   /**
-   * Set: the staged edit committed — the number crossing moved from the
-   * count to the bucket it would become, or back out of one held already.
-   * All of it moved, the selection follows it; a split, it stays put.
+   * Set: the move committed — the number crossing from the source to the
+   * target, or back out of it. All of the source moved, or from ∞, the
+   * selection follows to the target; a split, it stays put.
    */
   const setStaged = async () => {
-    if (!countEdit || !selectedLines) return;
-    const { one, home, to, split } = countEdit;
+    const e = countEdit;
+    if (!e || !e.home || e.why) return;
+    const n = e.split.crossing;
     try {
-      if (split.crossing > 0) await moveBucket(home, one.bucket, to, split.crossing);
-      else if (split.crossing < 0) await moveBucket(home, to, one.bucket, -split.crossing);
-      dispatch(split.left === 0 ? { type: "moved", card: sel.at ?? sel.target?.card ?? selectedCard!, bucket: to } : { type: "reset" });
+      if (!e.from) await stepBucket(e.home, e.to, n);
+      else if (n > 0) await moveBucket(e.home, e.from.bucket, e.to, n);
+      else if (n < 0) await moveBucket(e.home, e.to, e.from.bucket, -n);
+      dispatch(!e.from || e.split.left === 0 ? { type: "moved", card: e.shown, bucket: e.to, homeId: e.home } : { type: "reset" });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   };
+  /** Source and target exchanged: the target, as staged, is the source. */
+  const swap = () => {
+    const e = countEdit;
+    if (e?.from && e.home && !e.why) dispatch({ type: "swap", from: { bucket: e.to, homeId: e.home }, card: e.shown });
+  };
+  /** Peek: the source drawn in the carousel while the spyglass is hovered. */
+  const [peeking, setPeeking] = useState(false);
+  useEffect(() => setPeeking(false), [selectedLines?.from, sel.target]);
   /**
-   * *Set as carousel target*, from a tile's right-click: why that count
-   * cannot take the selected count's copies — null, it can. Within one
-   * place: a move between places is another operation.
+   * A tile's right-click *Target …*: why that bucket cannot be the target —
+   * null, it can. Only a bucket of the source's card, in its place.
    */
-  const targetRefusal = (bucket: Bucket, homeId: string): string | null => {
-    if (!countEdit) return "Select a tile of one count first";
-    if (bucket.oracleId !== countEdit.one.bucket.oracleId) return "Another card";
-    if (bucketKey(bucket) === bucketKey(countEdit.one.bucket)) return "This is the selected count";
-    if (homeId !== countEdit.home) return "In another place: moving between places is not this";
+  const targetRefusal = (bucket: Bucket, homeId: string | null): string | null => {
+    if (!countEdit) return "Select a tile of this card first";
+    if (bucket.oracleId !== selectedLines?.oracleId) return "Another card";
+    if (bucketKey(bucket) === bucketKey(countEdit.to)) return "This is the target already";
+    if (countEdit.from && homeId !== countEdit.from.homeId) return "In another place: moving between places is Find's";
     return null;
   };
-  /** Stage another count as the target: its printing, binding, finish and attributes, the split kept. */
+  /** Another bucket as the target: its printing, binding, finish and attributes, the split kept. */
   const targetTile = (bucket: Bucket, card: Card) => dispatch({ type: "target", bucket, card });
   /**
    * *Find this card in…*: the card, and the place copies move into — the one
@@ -1378,16 +1422,15 @@ export default function App() {
             onExport={setExportState}
             target={labTargeting ?? undefined}
             refreshKey={targetVersion}
-            onSelectLines={(source, oracleId, missing, counts) =>
-              dispatch({ type: "lines", lines: { sourceId: source.id, oracleId, missing, counts } })
+            onSelectLines={(source, oracleId, missing, from) =>
+              dispatch({ type: "lines", lines: { assetId: source.id, oracleId, missing, from } })
             }
-            // Outlined only while one of its counts is selected: All Magic's tile beside
+            // Outlined only where its bucket is the source: All Magic's tile beside
             // it may show the same printing (bug 012).
             selectedId={linesSource ? (selectedCard?.id ?? null) : null}
-            selectedCounts={selectedLines}
+            selectedSource={selectedLines}
             onSelect={selectCard}
             onHoverCard={hoverCard}
-            onRebucket={moveBucket}
             targetRefusal={targetRefusal}
             onTargetTile={targetTile}
             onFind={lab ? openFind : undefined}
@@ -1408,8 +1451,12 @@ export default function App() {
                 onSearched={setViewSearch}
                 key={`behind:${currentAsset.id}`}
                 stateKey={`asset:${currentAsset.id}`}
-                selectedId={linesSource ? null : (selectedCard?.id ?? null)}
-                onSelect={selectFromPool}
+                // Outlined while it is selected from ∞, or with no asset's source.
+                selectedId={linesSource && selectedLines?.from !== null ? null : (selectedCard?.id ?? null)}
+                // Behind an asset that takes copies, from ∞; behind a sum, as All Magic alone.
+                onSelect={(card, how) =>
+                  TARGETABLE.has(drawnAsset!.type) ? selectBehind(drawnAsset!, card, how) : selectFromPool(card, how)
+                }
                 onHoverCard={hoverCard}
                 // The two sets an asset's own tiles have (docs/inventory/asset-tree.md
                 // → *Sources and targets*): the asset's own, where it edits
@@ -1581,40 +1628,68 @@ export default function App() {
         fixed={sel.fixed}
         // The carousel's place is App's: the selection's, so a hover away and back
         // loses nothing (bug 014); a hovered card's own while it is shown.
-        at={(showingSelected ? carouselAt(sel) : hoverAt)?.id ?? null}
+        // Peeking, the source's own printing: the selected card, which is the source's.
+        at={(showingSelected ? (peeking && countEdit?.from ? null : carouselAt(sel)) : hoverAt)?.id ?? null}
         countEditor={(() => {
           // Only while the panel shows the selected tile's card: a hovered one is read-only.
-          if (!linesSource || !showingSelected) return null;
           const e = countEdit;
+          if (!linesSource || !showingSelected || !e) return null;
           const members = linesSource.type === "list pool";
-          const set = !e
-            ? { disabled: true, title: "This tile is several counts: switch to Full detail to edit one" }
+          const n = e.split.crossing;
+          const set = e.why
+            ? { disabled: true, title: e.why }
             : e.same
-              ? { disabled: true, title: "Nothing staged changes the count" }
+              ? { disabled: true, title: "The target is the source: change it to move copies" }
               : e.badFinish
                 ? { disabled: true, title: `${e.printing!.setCode.toUpperCase()} ${e.printing!.collectorNumber} does not come ${e.fields.finish}` }
-                : e.split.crossing === 0
+                : n === 0 && e.fromQty === 0 && e.held === 0
+                  ? { disabled: true, title: "The source holds none of its bucket: select the tile of the copies to move" }
+                  : n === 0
                   ? { disabled: true, title: "None cross: move some with the arrows" }
-                  : e.split.crossing > 0
-                    ? { disabled: false, title: `Change ${e.split.crossing} of ${e.one.qty}` }
-                    : { disabled: false, title: `Change ${-e.split.crossing} back` };
+                  : !e.from
+                    ? { disabled: false, title: n > 0 ? `Add ${n}` : `Take ${-n} away` }
+                    : n > 0
+                      ? { disabled: false, title: `Move ${n} of ${e.fromQty}` }
+                      : { disabled: false, title: `Move ${-n} back` };
+          const binds = !!e.to.printingId;
           return {
-            overlay: staged ? (
+            // A pool's member is in or out: one button, at once.
+            overlay: members ? (
+              <MemberToggle
+                held={e.held > 0}
+                why={e.why}
+                onToggle={() => e.home && void stepBucket(e.home, e.to, e.held > 0 ? -1 : 1).catch((err) => setError(String(err)))}
+              />
+            ) : staged ? (
               <CountOverlay
-                transfer={e && !e.same && !members && e.one.qty + (e.held?.qty ?? 0) > 1 ? e.split : undefined}
+                transfer={!e.same && e.fromQty + e.held > 1 ? e.split : undefined}
                 onCross={(crossing) => dispatch({ type: "cross", crossing })}
+                onPeek={e.from ? setPeeking : undefined}
+                onSwap={e.from && e.home && !e.why && !e.same ? swap : undefined}
                 set={set}
                 onSet={setStaged}
                 onReset={() => dispatch({ type: "reset" })}
               />
             ) : null,
-            fields:
-              e && !members ? (
-                <CountFieldsRow fields={e.fields} finishes={e.finishes} onChange={(fields) => dispatch({ type: "fields", fields })} />
-              ) : !e && selectedLines && selectedLines.counts.length > 1 ? (
-                // Several counts in one tile: the editor needs one.
-                <div className="hint">This tile is several counts: switch to Full detail to edit one.</div>
-              ) : null,
+            pin: (
+              <button
+                className={`carousel-pin ${binds ? "bound" : "free"}`}
+                aria-pressed={binds}
+                title={
+                  binds
+                    ? `Bound to its printing: click to free it${e.suggests ? ", the printing kept as the suggestion" : ", the printing not recorded"}`
+                    : "Free, any printing: click to bind it to the printing shown"
+                }
+                onClick={() => dispatch({ type: "bind", bound: !binds })}
+              >
+                📌
+              </button>
+            ),
+            // Free in a collection: the printing turned to is not recorded.
+            dimArt: !binds && !e.suggests,
+            fields: members ? null : (
+              <CountFieldsRow fields={e.fields} finishes={e.finishes} onChange={(fields) => dispatch({ type: "fields", fields })} />
+            ),
           };
         })()}
         search={viewSearch}
@@ -1643,7 +1718,7 @@ export default function App() {
           !linesSource || !selectedLines ? null : (
             <div className="buckets-head">
               {selectedLines.missing && <>Missing from <strong>{linesSource.path.join("/")}</strong>. </>}
-              <button onClick={() => openFind(selectedCard!, selectedLines.counts[0]?.homeId ?? linesSource.id)}>
+              <button onClick={() => openFind(selectedCard!, selectedLines.from?.homeId ?? linesSource.id)}>
                 Find this card in…
               </button>
             </div>

@@ -1,7 +1,7 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ContextMenu } from "./ContextMenu";
-import { holdsSelected, type Count } from "../lib/selection";
+import { isSource, type Count } from "../lib/selection";
 import {
   builtContents,
   checkedContents,
@@ -21,8 +21,6 @@ import {
   type PrintingChange,
   type AssetNode,
   type Bucket,
-  bindsByDefault,
-  rebound,
   type BuiltZone,
   type ZoneContents,
   type DeckList,
@@ -243,11 +241,11 @@ async function exportChecklist(node: AssetNode): Promise<Export> {
   };
 }
 
-/** A right-click add of the other binding: its bucket, and the count holding it where one does. */
-interface Alt {
-  kind: "card" | "printing";
+/** A right-click *Target …*: its label, the bucket, and the place it is in. */
+interface Aim {
+  label: string;
   bucket: Bucket;
-  held?: { card: Card; count: Count };
+  homeId: string | null;
 }
 
 /**
@@ -259,10 +257,6 @@ function heldExactly(t: Tile): number {
   return t.buckets.filter((hb) => bucketKey(bucketAt(t, hb)) === key).reduce((n, hb) => n + hb.qty, 0);
 }
 
-/** The one bucket a tile stands for, whole; none when it covers several. */
-function bucketOf(t: Tile): Bucket | null {
-  return t.buckets.length === 1 ? bucketAt(t, t.buckets[0]) : null;
-}
 
 /** One of a tile's counts as the bucket it is. */
 function bucketAt(t: Tile, b: Tile["buckets"][number]): Bucket {
@@ -458,32 +452,29 @@ export function AssetView({
   search,
   checklists = [],
   onSetChecks,
-  selectedCounts = null,
-  onRebucket,
+  selectedSource = null,
   onSearched,
   targetRefusal,
   onTargetTile,
   onFind,
 }: {
   /**
-   * Whose counts the selection is, and which: a tile is outlined only in that
-   * source's section, and only for its one count in its place — counts of one
-   * printing differ by what no printing carries (bug 015).
+   * The source, and whose: a tile is outlined only in that asset's section,
+   * and only where its display bucket *is* the source, in its place (bugs
+   * 015, 018). `from` null is ∞: none of the asset's tiles.
    */
-  selectedCounts?: { sourceId: string; counts: Count[] } | null;
-  /** n of one bucket to another, in an asset: the pin. Absent, no pin. */
-  onRebucket?: (assetId: string, from: Bucket, to: Bucket, n: number) => Promise<void>;
+  selectedSource?: { assetId: string; oracleId: string; from: Count | null } | null;
   /** The search as it changes, for the carousel to mark what matches. */
   onSearched?: (query: string) => void;
   /**
-   * Right-click *Set as carousel target*: why this count cannot be where the
-   * selected count's copies go — null, it can. Absent, no such item.
+   * Right-click *Target …*: why this bucket cannot be the carousel's target
+   * — null, it can. Absent, no such items.
    */
-  targetRefusal?: (bucket: Bucket, homeId: string) => string | null;
+  targetRefusal?: (bucket: Bucket, homeId: string | null) => string | null;
   /** Right-click *Find this card in…*, with the tile's place to move copies into. Absent, no such item. */
   onFind?: (card: Card, placeId: string | null) => void;
-  /** Stage this count, drawn as `card`, as the selected count's target. */
-  onTargetTile?: (bucket: Bucket, card: Card, homeId: string) => void;
+  /** This bucket, drawn as `card`, as the carousel's target. */
+  onTargetTile?: (bucket: Bucket, card: Card) => void;
   /** Every checklist in the tree, for a collection's *Checks*. */
   checklists?: AssetNode[];
   /** Points a collection at its goal, or none. Absent, *Checks* is read-only. */
@@ -521,8 +512,8 @@ export function AssetView({
     source: { id: string; type: AssetType },
     oracleId: string,
     missing: boolean,
-    /** The counts the tile is, each with its place: none for a missing card. */
-    counts: Count[],
+    /** The source: the tile's display bucket, in its place. */
+    from: Count,
   ) => void;
   /** All Magic drawn behind the asset, dimmed: a place, checklist or pool. */
   behindShown?: boolean;
@@ -540,18 +531,15 @@ export function AssetView({
   const [pulling, setPulling] = useState(false);
   // A deck whose decklist no longer exists: drawn from its places instead.
   const [lost, setLost] = useState(false);
-  // A tile's right-click menu: where, and for which count.
-  // A tile's right-click menu: where, for which card, and its one count where it is one.
+  // A tile's right-click menu: where, for which card, and the buckets it can make the target.
   const [tileMenu, setTileMenu] = useState<{
     x: number;
     y: number;
     card: Card;
     /** The tile's place: what *Find* moves copies into. */
     placeId: string | null;
-    count?: { bucket: Bucket; homeId: string };
-    /** The other binding's add, by grain: *Add as card*, *Add as printing*, or *Select…* where held. */
-    alts: Alt[];
-    source?: { id: string; type: AssetType; name: string };
+    /** *Target this*, *the card*, *M10*: by grain, on a tile of the source's card. */
+    targets: Aim[];
   } | null>(null);
   const closeTileMenu = useCallback(() => setTileMenu(null), []);
   const [shown, setShown] = useState<Record<string, number>>({});
@@ -874,79 +862,55 @@ export function AssetView({
   };
 
   /**
-   * Where a tile's one count can be changed: its asset, or in a sum the
-   * place holding it. Null for a tile of several counts, one the asset
-   * lacks, or with nothing to change it through — no Set, no pin.
+   * A tile as a source: its display bucket, in its place — the asset, or in
+   * a sum the one place holding it; null where a sum holds it in several.
    */
-  const home = (t: Tile, s: Section) => {
-    const b = bucketOf(t);
-    if (!b || !s.source || t.state === "missing" || !onRebucket) return null;
-    const place = t.buckets[0].place;
-    return { b, id: place?.id ?? s.source.id, type: place ? ("place" as const) : s.source.type };
+  const fromOf = (t: Tile, s: Section): Count => {
+    const homes = new Set(t.buckets.map((hb) => hb.place?.id ?? s.source!.id));
+    return { bucket: t.bucket, homeId: homes.size === 1 ? [...homes][0] : homes.size ? null : s.source!.id };
   };
   /**
-   * A tile's right-click adds of the other binding, by grain
-   * (docs/inventory/buckets.md → *A tile is one bucket at its grain*): none
-   * at Cards; the card at Printings; the card and the printing at Full
-   * detail. Each the **bare** bucket, into the place itself; where the place
-   * holds it already, selecting its count instead. Not the tile's own bucket.
+   * A tile's right-click *Target …*, by grain (docs/inventory/buckets.md →
+   * *The carousel as the count's editor*): the tile's own bucket; at
+   * Printings and Full detail the bare card; at Full detail the bare
+   * printing. Only on a tile of the source's card, in its asset; none the
+   * same bucket twice.
    */
-  const altsOf = (t: Tile, s: Section): Alt[] => {
-    const source = s.source;
-    if (!source || source.type !== "place" || t.state === "missing" || tileGrain === "card") return [];
-    const card: Bucket = { oracleId: t.oracleId };
-    const printing: Bucket = { oracleId: t.oracleId, printingId: t.bucket.printingId ?? t.card.id };
-    const wanted: [Alt["kind"], Bucket][] = tileGrain === "printing" ? [["card", card]] : [["card", card], ["printing", printing]];
-    return wanted
-      .filter(([, b]) => bucketKey(b) !== bucketKey(t.bucket))
-      .map(([kind, bucket]) => {
-        const key = bucketKey(bucket);
-        for (const other of s.tiles)
-          for (const hb of other.buckets)
-            if (bucketKey(bucketAt(other, hb)) === key)
-              return { kind, bucket, held: { card: other.card, count: { bucket, homeId: hb.place?.id ?? source.id } } };
-        return { kind, bucket };
-      });
+  const aimsOf = (t: Tile, s: Section): Aim[] => {
+    const sel = selectedSource;
+    if (!s.source || !sel || !targetRefusal || sel.assetId !== s.source.id || sel.oracleId !== t.oracleId) return [];
+    const own = fromOf(t, s);
+    const aims: Aim[] = [{ label: "Target this", ...own }];
+    if (t.state !== "missing" && tileGrain !== "card") aims.push({ label: "Target the card", bucket: { oracleId: t.oracleId }, homeId: own.homeId });
+    if (t.state !== "missing" && tileGrain === "line") {
+      const printingId = t.bucket.printingId ?? t.card.id;
+      const set = printingId === t.card.id ? t.card.setCode.toUpperCase() : "the printing";
+      aims.push({ label: `Target ${set}`, bucket: { oracleId: t.oracleId, printingId }, homeId: own.homeId });
+    }
+    const seen = new Set<string>();
+    return aims.filter((a) => !seen.has(bucketKey(a.bucket)) && !!seen.add(bucketKey(a.bucket)));
   };
-  /** The counts a tile is, each with its place: none for a missing card, or outside a source. */
-  const countsOf = (t: Tile, s: Section): Count[] =>
-    !s.source || t.state === "missing"
-      ? []
-      : t.buckets.map((hb) => ({ bucket: bucketAt(t, hb), homeId: hb.place?.id ?? s.source!.id }));
   /**
-   * Each of a tile's counts with its place, and their binding where they
-   * share one: what the pin shows and toggles, all together. At Printings
-   * and Full detail they always share it — a printing's tile is all bound,
-   * a card's free tile all free; at Cards a tile may mix them, and has no pin.
+   * How a free tile shows it, the pin gone (docs/inventory/buckets.md →
+   * *Managing printings and binding*): a collection's, *printing not
+   * recorded*; a goal's, an unlocked lock where the set symbol is. Bound,
+   * or a tile mixing both, is drawn plain.
    */
-  const pinOf = (t: Tile, s: Section) => {
-    if (!s.source || t.state === "missing" || !onRebucket || !t.buckets.length) return null;
-    const source = s.source;
-    const homes = countsOf(t, s);
-    const counts = t.buckets.map((hb, i) => ({
-      b: homes[i].bucket,
-      id: homes[i].homeId,
-      type: hb.place ? ("place" as const) : source.type,
-      qty: hb.qty,
-    }));
-    const bound = counts.every((c) => c.b.printingId);
-    if (!bound && counts.some((c) => c.b.printingId)) return null;
-    return { counts, bound };
+  const freeLook = (t: Tile, s: Section): "unrecorded" | "unlocked" | null => {
+    if (!s.source || t.state === "missing" || !t.buckets.length || t.buckets.some((hb) => hb.printingId)) return null;
+    return isA(s.source.type, "checklist") ? "unlocked" : "unrecorded";
   };
 
   const drawTile = (t: Tile, s: Section) => {
-    const h = home(t, s);
     // The tile keeps its printing while the carousel previews: only Set changes it.
-    // Selected when it holds one of the selected counts, at any grain (bug 018);
-    // a missing card has none, and is its card. No selected id: All Magic's
-    // tile is the selection, never this one (bug 012).
-    const counts = countsOf(t, s);
-    const picked = !selectedCounts
+    // Selected where its display bucket is the source, in its place (bug 018);
+    // a missing card has no counts, and is its card. No selected id: All
+    // Magic's tile is the selection, never this one (bug 012).
+    const from = s.source ? fromOf(t, s) : null;
+    const picked = !selectedSource
       ? selectedId === t.card.id
-      : selectedId !== null &&
-        s.source?.id === selectedCounts.sourceId &&
-        (selectedCounts.counts.length ? holdsSelected(counts, selectedCounts.counts) : selectedId === t.card.id);
-    const pin = pinOf(t, s);
+      : selectedId !== null && s.source?.id === selectedSource.assetId && !!from && isSource(from, selectedSource.from);
+    const look = freeLook(t, s);
     return (
     <div
       // What the tile is at its grain (bug 017), and in a deck its state: a held
@@ -956,7 +920,8 @@ export function AssetView({
       className={[
         "card-tile",
         picked && "selected",
-        t.standIn && "stand-in",
+        (look ? look === "unrecorded" : t.standIn) && "stand-in",
+        look === "unlocked" && "unlocked",
         t.state === "missing" && "dim",
         t.state === "missing" && "lacking",
       ]
@@ -964,20 +929,18 @@ export function AssetView({
         .join(" ")}
       onClick={() => {
         onSelect(t.card);
-        if (s.source) onSelectLines?.(s.source, t.oracleId, t.state === "missing", counts);
+        if (s.source && from) onSelectLines?.(s.source, t.oracleId, t.state === "missing", from);
       }}
       onContextMenu={(e) => {
-        const alts = altsOf(t, s);
-        if (!onFind && !(h && targetRefusal) && !alts.length) return;
+        const targets = aimsOf(t, s);
+        if (!onFind && !targets.length) return;
         e.preventDefault();
         setTileMenu({
           x: e.clientX,
           y: e.clientY,
           card: t.card,
-          placeId: h?.id ?? s.source?.id ?? null,
-          ...(h && { count: { bucket: h.b, homeId: h.id } }),
-          alts,
-          ...(s.source && { source: s.source }),
+          placeId: from?.homeId ?? s.source?.id ?? null,
+          targets,
         });
       }}
       onMouseEnter={() => onHoverCard?.(t.card)}
@@ -990,47 +953,16 @@ export function AssetView({
         ...(t.state === "missing"
           ? []
           : t.buckets.map((b) => describe(b, s.members))),
-        t.standIn && "No printing recorded: shown as suggested",
+        look === "unrecorded"
+          ? "Printing not recorded: the art is only a stand-in"
+          : look === "unlocked"
+            ? "Any printing: the art is only how it is drawn"
+            : t.standIn && "No printing recorded: shown as suggested",
       ]
         .filter(Boolean)
         .join("\n")}
     >
       <CardImage card={t.card} size="small" />
-      {pin && (
-        <button
-          className={["tile-pin", pin.bound ? "bound" : "free", pin.bound !== bindsByDefault(pin.counts[0].type) && "exception"]
-            .filter(Boolean)
-            .join(" ")}
-          title={
-            (pin.bound ? "Bound to its printing: click to free" : "Free, any printing: click to bind to the one shown") +
-            (pin.counts.length > 1 ? ` all ${pin.counts.length} counts` : " it")
-          }
-          onClick={async (e) => {
-            e.stopPropagation();
-            // Each count in turn: not one transaction (TODO, *Move transactions*),
-            // so a refusal stops, says so, and a second click finishes the rest.
-            // Selected, the selection follows its counts as they are re-keyed: the
-            // outline and the card panel's editor stay on them (bug 018).
-            const now: Count[] = pin.counts.map((c) => ({ bucket: c.b, homeId: c.id }));
-            const follow = () => picked && s.source && onSelectLines?.(s.source, t.oracleId, false, now);
-            for (const [i, c] of pin.counts.entries()) {
-              const to = rebound(c.b, t.card.id);
-              try {
-                await onRebucket!(c.id, c.b, to, c.qty);
-              } catch (err) {
-                const why = err instanceof Error ? err.message : String(err);
-                setError(i ? `Changed ${i} of ${pin.counts.length} counts, then: ${why}` : why);
-                follow();
-                return;
-              }
-              now[i] = { bucket: to, homeId: c.id };
-            }
-            follow();
-          }}
-        >
-          📌
-        </button>
-      )}
       {!s.members && (
         <span className={`qty-badge ${goalBadge(t) ? "goal-unmet" : ""}`}>
           {/* The goal drawn: a card it lists and is not met says how far off. */}
@@ -1051,7 +983,16 @@ export function AssetView({
           active={t.state === "missing" ? null : target}
         />
       )}
-      {t.standIn && <span className="stand-in-badge">stand-in</span>}
+      {look === "unlocked" ? (
+        // Where the set symbol is drawn on the modern frame: the printing is not fixed.
+        <span className="unlocked-set" aria-label="any printing">
+          🔓
+        </span>
+      ) : look === "unrecorded" ? (
+        <span className="stand-in-badge">printing not recorded</span>
+      ) : (
+        t.standIn && <span className="stand-in-badge">any printing</span>
+      )}
     </div>
     );
   };
@@ -1206,32 +1147,24 @@ export function AssetView({
   // A tile's right-click menu, in either layout: alone, or All Magic behind (bug 015).
   const tileMenuEl = tileMenu ? (
     <ContextMenu x={tileMenu.x} y={tileMenu.y} onClose={closeTileMenu}>
-      {tileMenu.source &&
-        tileMenu.alts.map(({ kind, bucket, held }) => {
-          const source = tileMenu.source!;
-          return (
+      {/* Each sets the carousel's target; the slider makes the move. Greyed, saying why. */}
+      {tileMenu.targets.map(({ label, bucket, homeId }) => {
+        const why = targetRefusal?.(bucket, homeId) ?? null;
+        return (
+          <span key={label} className={why ? "hint-wrap" : undefined} title={why ?? "The carousel's target: move copies with the slider, then Set"}>
             <button
-              key={kind}
               role="menuitem"
-              title={
-                held
-                  ? `${source.name} has the ${kind} already: select its count`
-                  : kind === "card"
-                    ? `Add one to ${source.name}, any printing`
-                    : `Add one to ${source.name}, this printing, nothing else said`
-              }
+              disabled={!!why}
               onClick={() => {
-                if (held) {
-                  onSelect(held.card);
-                  onSelectLines?.(source, bucket.oracleId, false, [held.count]);
-                } else selfTarget(source, () => 0).step(bucket, 1);
+                onTargetTile?.(bucket, tileMenu.card);
                 setTileMenu(null);
               }}
             >
-              {held ? `Select ${kind}` : `Add as ${kind}`}
+              {label}
             </button>
-          );
-        })}
+          </span>
+        );
+      })}
       {onFind && (
         <button
           role="menuitem"
@@ -1243,29 +1176,6 @@ export function AssetView({
           Find this card in…
         </button>
       )}
-      {tileMenu.count &&
-        targetRefusal &&
-        (() => {
-          const { bucket, homeId } = tileMenu.count;
-          const why = targetRefusal(bucket, homeId);
-          return (
-            <span
-              className={why ? "hint-wrap" : undefined}
-              title={why ?? "The selected count's copies go here: choose how many, then Set"}
-            >
-              <button
-                role="menuitem"
-                disabled={!!why}
-                onClick={() => {
-                  onTargetTile?.(bucket, tileMenu.card, homeId);
-                  setTileMenu(null);
-                }}
-              >
-                Set as carousel target
-              </button>
-            </span>
-          );
-        })()}
     </ContextMenu>
   ) : null;
 
