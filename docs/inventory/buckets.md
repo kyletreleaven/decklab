@@ -338,18 +338,32 @@ that printing if there is one.
   where a printing's tile is all bound and a card's free tile all free; at
   Cards only when they agree. Not one transaction: a refusal stops, saying
   how many changed, and a second click finishes.
-- **It is a shortcut for a move**, as `+` and `−` are: all of each bucket
+- It is a shortcut for a move, as `+` and `−` are: all of each bucket
   projecting into the tile, to that bucket with its binding inverted —
-  bound and free in a collection, bound and suggested in a goal, so the
-  tile looks the same. Unlike `−`, not only the tile's own bucket. Whether
-  the tile keeps a pin, beside the carousel's (*The carousel as the count's
-  editor*), is open.
+  bound and free in a collection, bound and suggested in a goal. Unlike
+  `−`, not only the tile's own bucket.
 
 **Defaults by asset type**: a place binds, since a copy you hold is some
 printing; a checklist or pool is free, since a wishlist means *any Bolt*.
 To keep the wall quiet, **a pin marks the exception**: it is drawn only
 where a line differs from its type's default — a free line in a place, a
 bound one in a checklist — and otherwise on hover.
+
+**Designed, to replace the above: the tile has no pin.** Binding is the
+carousel's pin (*The carousel as the count's editor*): select, pin, Set.
+That gives up the one click on the tile, and rebinding every bucket of a
+tile at once, done instead bucket by bucket. **A first answer, open to
+reversal** once used: the tile's pin would come back as the shortcut above. Without
+the pin, **the tile shows its binding by look**, bound drawn plain:
+
+| free tile | look |
+| --- | --- |
+| a collection's | the stand-in look, badged *printing not recorded* |
+| a goal's, suggested or not | an **unlocked lock** over the art, where the set symbol is usually drawn: *any printing* — quiet, since most of a decklist is free |
+| All Magic's any-printing tile | the stand-in look, badged *any printing* |
+
+The lock's spot is where the set symbol sits on the modern frame; on
+other frames it misses, and that is accepted, to start.
 
 **A tile is one bucket at its grain; its stepper acts on that bucket.**
 Built, but for All Magic's own right-click menu (*The rest of Find*, in
@@ -386,8 +400,8 @@ to add the card free. Its **display bucket** (`Tile.bucket`) is what the grain k
   | grain | menu |
   | --- | --- |
   | Cards | nothing: add a printing from Printings, or the card panel's `+` |
-  | Printings | the card |
-  | Full detail | the card, the printing |
+  | Printings | *Target the card* |
+  | Full detail | *Target the card*, *Target M10* |
 
   *Built differently*: the items add the bare bucket — *Add as card*, *Add
   as printing* — and where the destination already has it become *Select
@@ -414,7 +428,16 @@ The view holds **two buckets as state**, both of the **view's asset** (in
 a sum, of one of its places — below):
 
 - **The target**: what the carousel always shows — any bucket, including
-  those no tile draws: a free one, a finish, attributes.
+  those no tile draws: a free one, a finish, attributes. **Only the
+  target**: the source is the outlined tile, and two controls reach it —
+  **peek** (a spyglass) draws the source in the carousel while hovered;
+  **swap** exchanges source and target, the outline moving with the
+  source. Both absent or greyed when the source is ∞, which cannot be
+  drawn or targeted.
+- **Layout, to start, as built**: Set and Reset over the art while it
+  previews, the slider under it; the carousel's pin in the art's top
+  corner, where the tile's was; peek and swap beside the slider's left
+  number, the source's. To tweak once seen.
 - **The source**: where copies come from. Unset, it is **∞** — an endless
   supply of **every** bucket, and the only source outside the asset. Not
   All Magic: as a place, All Magic holds every printing without end, but
@@ -477,11 +500,16 @@ a form the sum does not hold yet from ∞ — is done in the place's own view.
 - **Finish and attributes**: controls beside it — finish, condition,
   signed, and the rest of the fixed set (*Attributes*). None for All
   Magic's tile alone: those describe copies, not printings.
-- **Right-click**, the bare card or printing (*A tile is one bucket at its
-  grain*).
-- **Another of the card's tiles**: right-click, *Set as carousel target*,
-  and its bucket is the target. Greyed out, saying why, where it cannot
-  be: another card, the source itself, another place.
+- **Right-click**, on any tile of the source's card, one verb for every
+  item:
+  - **Target this** — the tile's bucket (was *Set as carousel target*);
+  - **Target the card** — the bare card, free; at Printings and Full
+    detail;
+  - **Target M10** — the bare printing; at Full detail.
+
+  None on another card's tile, source and target being one card; an item
+  is absent or greyed, saying why, where it would be the target already,
+  or another place.
 
 **The split**:
 
@@ -502,8 +530,9 @@ a form the sum does not hold yet from ∞ — is done in the place's own view.
 - **Reset** drops everything staged, the split included.
 
 **A pool** is the same model with every bucket holding at most one: its
-source is always ∞, its target a member, in or out. The slider is a
-toggle; `+` and `−` add and remove. So the carousel can still turn to a
+source is always ∞, its target a member, in or out. The slider is the
+pool tile's own single button, `+` when out and `×` when in, committing at
+once: staging one yes or no for Set would be ceremony. So the carousel can still turn to a
 bucket no tile draws and include it. A first answer, to iterate.
 
 **The source and target are the view's, not the carousel's.** Hovering
