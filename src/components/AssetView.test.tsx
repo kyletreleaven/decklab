@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { useEffect, useState } from "react";
 import { LAB_CHANGED } from "../api/bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assetTree, bucketKey, moveLines, stepTarget, type AssetNode, type Bucket } from "../lib/assets";
+import { addMember, assetTree, bucketKey, createAsset, moveLines, stepTarget, type AssetNode, type Bucket } from "../lib/assets";
 import { writeLab } from "../lib/library/labdb";
 import { loadV5 } from "../lib/library/v5";
 import type { Count } from "../lib/selection";
@@ -341,6 +341,48 @@ describe("AssetView", () => {
     await waitFor(() => expect(target()).toBe(bucketKey({ oracleId: "bolt", printingId: "bolt-m10" })));
     // The source stays the LP count.
     expect(lp().classList.contains("selected")).toBe(true);
+  });
+
+  it("a goal draws a tile a count: selecting a suggested free count makes it the source", async () => {
+    // Wants' free count, suggesting 2X2: a bucket of its own.
+    const free: Bucket = { oracleId: "bolt" };
+    const suggested: Bucket = { oracleId: "bolt", shownId: "bolt-2x2" };
+    await moveLines(held.lab!, held.store!, { assetId: wants.id, bucket: free }, { assetId: wants.id, bucket: suggested }, 2);
+    render(<Harness node={wants} />);
+    // Two counts, two tiles: the suggested free one and the bound 2X2.
+    await drawn(2);
+    fireEvent.click(tiles().find((t) => !t.title.includes("2X2 117 —"))!);
+    await waitFor(() => expect(target()).toBe(bucketKey(suggested)));
+  });
+
+  it("a list pool draws a tile a member: selecting a suggested member makes it the source (bug 019)", async () => {
+    const id = await createAsset(held.lab!, "root", "list pool", { name: "Burn" });
+    const suggested: Bucket = { oracleId: "bolt", shownId: "bolt-2x2" };
+    const m10: Bucket = { oracleId: "bolt", printingId: "bolt-m10" };
+    await addMember(held.lab!, id, suggested);
+    await addMember(held.lab!, id, m10);
+    const pool = (await assetTree(held.lab!)).find((n) => n.id === id)!;
+    render(<Harness node={pool} />);
+    await drawn(2);
+    fireEvent.click(tiles().find((t) => !t.title.includes("M10 146 —"))!);
+    await waitFor(() => expect(target()).toBe(bucketKey(suggested)));
+  });
+
+  it("right-click uses the tile's printing for All Magic, greyed once it does, nothing selected", async () => {
+    const used: string[] = [];
+    const view = (uses: string | null) => (
+      <AssetView node={green} selectedId={null} onSelect={() => {}} allMagicUses={() => uses} onUseForAllMagic={(p) => used.push(p.id)} />
+    );
+    const { rerender } = render(view(null));
+    await drawn(1);
+    grain("Printings");
+    await drawn(1);
+    fireEvent.contextMenu(tiles()[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Use M10 146 for All Magic" }));
+    expect(used).toEqual(["bolt-m10"]);
+    rerender(view("bolt-m10"));
+    fireEvent.contextMenu(tiles()[0]);
+    expect(screen.getByRole("menuitem", { name: "Use M10 146 for All Magic" })).toHaveProperty("disabled", true);
   });
 
   it("no pin on a tile: a collection's free tile says its printing is not recorded", async () => {

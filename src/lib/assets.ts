@@ -1345,9 +1345,10 @@ export async function removeMember(lab: Sql, poolId: string, bucket: Bucket, at 
 }
 
 /**
- * A list pool's members, one tile per card. Membership has no count: a
- * tile's `count` is how many of the card's buckets are members, and its
- * buckets say which.
+ * A list pool's members, a tile per card `by` default; the pool's own view
+ * asks a tile per member (`by: "line"`, bug 019). Membership has no count:
+ * a tile's `count` is how many of its buckets are members, and its buckets
+ * say which.
  */
 export async function memberContents(
   lab: Sql,

@@ -219,9 +219,13 @@ a library file ([`docs/lab.md`](docs/lab.md)); the model is
   - Right-click a tile of the source's card, *Target this*, *Target the
     card* (Printings, Full detail), *Target M10* (Full detail): the target,
     never an add.
+  - Right-click any tile, *Use M10 146 for All Magic*: the printing every
+    free bucket of the card draws, unless it suggests its own.
   - **No pin on a tile**: a collection's free tile is badged *printing not
     recorded*, a goal's has an unlocked lock where the set symbol is.
-  - A list pool's carousel has the member's `+` / `×`, at once.
+  - A list pool's carousel has Set and no slider: Set changes the selected
+    member to the target (another printing or suggestion), or from ∞ puts
+    it in or takes it out, reading `+` or `×`.
   - On All Magic's tile alone the carousel picks the display printing; at
     Printings it does not rotate.
   - The carousel marks the printings the view's search matches (●), and

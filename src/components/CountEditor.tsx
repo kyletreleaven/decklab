@@ -92,8 +92,8 @@ export function CountOverlay({
   onSwap?: () => void;
   /** The source dropped, ∞ instead, the target kept. Absent from ∞. */
   onDrop?: () => void;
-  /** Set's state: disabled, and why, or what it will do. */
-  set: { disabled: boolean; title: string };
+  /** Set's state: disabled, and why, or what it will do; `label` instead of "Set". */
+  set: { disabled: boolean; title: string; label?: string };
   onSet: () => void;
   /** Anything staged, for Reset to drop. */
   staged: boolean;
@@ -127,7 +127,7 @@ export function CountOverlay({
       )}
       <span className={set.disabled ? "hint-wrap" : undefined} title={set.title}>
         <button disabled={set.disabled} onClick={onSet}>
-          Set
+          {set.label ?? "Set"}
         </button>
       </span>
       <button title={staged ? "Drop everything staged: back to the tile's own" : "Nothing staged"} disabled={!staged} onClick={onReset}>
@@ -156,18 +156,3 @@ export function CountOverlay({
   );
 }
 
-/**
- * A pool's carousel: the target a member, in or out — the pool tile's own
- * `+` / `×`, at once, since staging one yes or no for Set would be ceremony.
- */
-export function MemberToggle({ held, why, onToggle }: { held: boolean; why: string | null; onToggle: () => void }) {
-  return (
-    <div className="art-preview">
-      <span className={why ? "hint-wrap" : undefined} title={why ?? (held ? "Remove from the pool" : "Add to the pool")}>
-        <button disabled={!!why} onClick={onToggle}>
-          {held ? "×" : "+"}
-        </button>
-      </span>
-    </div>
-  );
-}

@@ -487,6 +487,12 @@ a form the sum does not hold yet from ∞ — is done in the place's own view.
   is absent or greyed, saying why, where it would be the target already,
   or another place.
 
+  And on any tile, selected or not, **Use M10 146 for All Magic**: the
+  printing the tile draws as All Magic's for the card — what turning the
+  carousel on All Magic's own tile does. Display only, no count changes:
+  every free bucket of the card without a suggestion of its own draws it.
+  Greyed where All Magic uses it already. (Built.)
+
 **The split**:
 
 - **The split and the target are independent**: changing the target keeps
@@ -505,11 +511,15 @@ a form the sum does not hold yet from ∞ — is done in the place's own view.
   A first answer, to revisit once it is seen.
 - **Reset** drops everything staged, the split included.
 
-**A pool** is the same model with every bucket holding at most one: its
-source is always ∞, its target a member, in or out. The slider is the
-pool tile's own single button, `+` when out and `×` when in, committing at
-once: staging one yes or no for Set would be ceremony. So the carousel can still turn to a
-bucket no tile draws and include it. A first answer, to iterate.
+**A pool** is the same model with every bucket holding at most one: a
+member is in or out, so there are no copies to split and **no slider** —
+just Set, which turns the source into the target. What crosses follows
+from them: selected, a member is the source, and Set changes it — a free
+member to another suggestion, or bound; from ∞, Set puts the target in,
+or takes it out if it is in, and reads `+` or `×` as the pool's tiles do. Peek, swap and drop work as anywhere; swap
+needs no negated split, there being none. (Built first as a single
+`+`/`×` button committing at once; replaced, since it could add a member
+but not change one.)
 
 **The source and target are the view's, not the carousel's.** Hovering
 another tile shows its card in the panel, read-only, with no Set, Reset or

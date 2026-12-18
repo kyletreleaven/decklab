@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { CardDetail } from "./components/CardDetail";
-import { ANY_FINISHES, CountFieldsRow, CountOverlay, MemberToggle } from "./components/CountEditor";
+import { ANY_FINISHES, CountFieldsRow, CountOverlay } from "./components/CountEditor";
 import { fieldsOf, targetBucket, transfer } from "./lib/countEdit";
 import { carouselAt, isStaged, NO_SELECTION, selection } from "./lib/selection";
 import { DeckView } from "./components/DeckView";
@@ -590,12 +590,16 @@ export default function App() {
     const fromQty = from ? qtyIn(rowsOf(from.bucket)) : Infinity;
     const held = qtyIn(toRows);
     const same = !!from && bucketKey(to) === bucketKey(from.bucket);
-    const split = transfer(fromQty, held, sel.crossing);
+    // A pool's bucket holds at most one: a member is in or out. No slider:
+    // what crosses follows — the member, from a source; from ∞, in if out, out if in.
+    const members = linesSource.type === "list pool";
+    const cap = members ? 1 : Infinity;
+    const split = transfer(fromQty, held, members ? (from || !held ? 1 : -1) : sel.crossing, cap);
     // A finish the printing does not come in: only where the printing is known.
     const printing = to.printingId === shown.id ? shown : null;
     const finishes = (printing?.data.finishes as string[] | undefined) ?? ANY_FINISHES;
     const badFinish = !!printing && fields.finish !== "" && !finishes.includes(fields.finish);
-    return { from, fromQty, home, why, shown, fields, to, same, held, split, suggests, printing, finishes, badFinish };
+    return { from, fromQty, home, why, shown, fields, to, same, held, members, split, suggests, printing, finishes, badFinish };
   })();
   const staged = isStaged(sel);
   /** n of a bucket added to a place from ∞, or taken back to it. */
@@ -625,6 +629,17 @@ export default function App() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+  };
+  /**
+   * A printing as All Magic's for its card: drawn by every free bucket of it
+   * with no suggestion of its own. Display only; stored in the lab.
+   */
+  const useForAllMagic = (printing: Card) => {
+    setActivePrintings((prev) => ({ ...prev, [printing.oracleId]: printing }));
+    if (!lab) return;
+    void suggestInAllMagic(labSql, printing.oracleId, printing.id)
+      .then(() => setTargetVersion((v) => v + 1))
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   };
   /** Source and target exchanged: the target, as staged, is the source. */
   const swap = () => {
@@ -1434,6 +1449,8 @@ export default function App() {
             targetRefusal={targetRefusal}
             onTargetTile={targetTile}
             onFind={lab ? openFind : undefined}
+            allMagicUses={(oracleId) => activePrintings[oracleId]?.id ?? null}
+            onUseForAllMagic={useForAllMagic}
             onSearched={setViewSearch}
             behindShown={behindShown.has(currentAsset.id)}
             onBehind={(on) =>
@@ -1634,10 +1651,24 @@ export default function App() {
           // Only while the panel shows the selected tile's card: a hovered one is read-only.
           const e = countEdit;
           if (!linesSource || !showingSelected || !e) return null;
-          const members = linesSource.type === "list pool";
+          const members = e.members;
           const n = e.split.crossing;
           const set = e.why
             ? { disabled: true, title: e.why }
+            : members
+              ? // A pool's member is changed, put in or taken out: never copies.
+                e.same
+                ? { disabled: true, title: "The target is the member: turn the carousel to change it" }
+                : e.from && e.fromQty === 0
+                  ? { disabled: true, title: "Not a member: select its tile first" }
+                  : n === 0
+                    ? { disabled: true, title: "The pool has that member already" }
+                    : !e.from
+                      ? // From ∞, the pool tile's own buttons.
+                        n > 0
+                        ? { disabled: false, title: "Add to the pool", label: "+" }
+                        : { disabled: false, title: "Take out of the pool", label: "×" }
+                      : { disabled: false, title: "Change the member to the target" }
             : e.same
               ? { disabled: true, title: "The target is the source: change it to move copies" }
               : e.badFinish
@@ -1653,17 +1684,11 @@ export default function App() {
                       : { disabled: false, title: `Move ${-n} back` };
           const binds = !!e.to.printingId;
           return {
-            // A pool's member is in or out: one button, at once.
-            overlay: members ? (
-              <MemberToggle
-                held={e.held > 0}
-                why={e.why}
-                onToggle={() => e.home && void stepBucket(e.home, e.to, e.held > 0 ? -1 : 1).catch((err) => setError(String(err)))}
-              />
-            ) : (
-              // Always, while the editor is live: the source's controls are wanted before anything is staged.
+            // Always, while the editor is live: the source's controls are wanted before anything is staged.
+            // A pool's the same but for the slider: what crosses follows from source and target.
+            overlay: (
               <CountOverlay
-                transfer={!e.same && e.fromQty + e.held > 1 ? e.split : undefined}
+                transfer={!members && !e.same && e.fromQty + e.held > 1 ? e.split : undefined}
                 onCross={(crossing) => dispatch({ type: "cross", crossing })}
                 onPeek={e.from ? setPeeking : undefined}
                 onSwap={e.from && e.home && !e.why && !e.same ? swap : undefined}
@@ -1706,15 +1731,10 @@ export default function App() {
           // On an asset's tile the carousel stages the printing: nothing stored
           // until Set (docs/inventory/buckets.md → *Managing printings and binding*).
           if (lab && linesSource) return;
-          setActivePrintings((prev) => ({ ...prev, [printing.oracleId]: printing }));
           // On an All Magic tile — no asset's buckets selected — the choice is
           // All Magic's suggestion: stored, and drawn by every view's free
           // buckets of the card.
-          if (lab) {
-            void suggestInAllMagic(labSql, printing.oracleId, printing.id)
-              .then(() => setTargetVersion((v) => v + 1))
-              .catch((err) => setError(err instanceof Error ? err.message : String(err)));
-          }
+          useForAllMagic(printing);
         }}
         refreshKey={refreshKey}
         lab={

@@ -457,6 +457,8 @@ export function AssetView({
   targetRefusal,
   onTargetTile,
   onFind,
+  allMagicUses,
+  onUseForAllMagic,
 }: {
   /**
    * The source, and whose: a tile is outlined only in that asset's section,
@@ -473,6 +475,10 @@ export function AssetView({
   targetRefusal?: (bucket: Bucket, homeId: string | null) => string | null;
   /** Right-click *Find this card in…*, with the tile's place to move copies into. Absent, no such item. */
   onFind?: (card: Card, placeId: string | null) => void;
+  /** The printing All Magic draws a card as, by choice; null, Scryfall's pick. */
+  allMagicUses?: (oracleId: string) => string | null;
+  /** Right-click *Use … for All Magic*: the tile's printing as All Magic's. Absent, no such item. */
+  onUseForAllMagic?: (printing: Card) => void;
   /** This bucket, drawn as `card`, as the carousel's target. */
   onTargetTile?: (bucket: Bucket, card: Card) => void;
   /** Every checklist in the tree, for a collection's *Checks*. */
@@ -628,7 +634,8 @@ export function AssetView({
       if (node.type === "list pool")
         return [
           {
-            tiles: await memberContents(lab, store, node.id, { query }),
+            // A tile a member, its bucket the member's (bug 019).
+            tiles: await memberContents(lab, store, node.id, { by: "line", query }),
             members: true,
             source: { id: node.id, type: node.type, name: node.name },
           },
@@ -933,7 +940,7 @@ export function AssetView({
       }}
       onContextMenu={(e) => {
         const targets = aimsOf(t, s);
-        if (!onFind && !targets.length) return;
+        if (!onFind && !onUseForAllMagic && !targets.length) return;
         e.preventDefault();
         setTileMenu({
           x: e.clientX,
@@ -1176,6 +1183,29 @@ export function AssetView({
           Find this card in…
         </button>
       )}
+      {onUseForAllMagic &&
+        (() => {
+          // How All Magic draws the card: display only, no count changes.
+          const p = tileMenu.card;
+          const already = allMagicUses?.(p.oracleId) === p.id;
+          return (
+            <span
+              className={already ? "hint-wrap" : undefined}
+              title={already ? "All Magic uses this printing already" : "Draw the card as this printing wherever no printing is recorded or suggested"}
+            >
+              <button
+                role="menuitem"
+                disabled={already}
+                onClick={() => {
+                  onUseForAllMagic(p);
+                  setTileMenu(null);
+                }}
+              >
+                Use {p.setCode.toUpperCase()} {p.collectorNumber} for All Magic
+              </button>
+            </span>
+          );
+        })()}
     </ContextMenu>
   ) : null;
 

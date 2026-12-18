@@ -87,9 +87,11 @@ export function transfer(
   fromQty: number,
   targetQty: number,
   crossing: number | undefined,
+  /** The most a bucket holds: a pool's member is in or out, at most one. */
+  cap = Infinity,
 ): { crossing: number; left: number; right: number } {
   // From ∞ (`fromQty` Infinity) *all* means nothing: a new target takes one.
   const wanted = crossing ?? (targetQty > 0 ? 0 : Number.isFinite(fromQty) ? fromQty : 1);
-  const c = Math.max(-targetQty, Math.min(fromQty, wanted)) || 0; // never -0
+  const c = Math.max(-targetQty, Math.min(fromQty, cap - targetQty, wanted)) || 0; // never -0
   return { crossing: c, left: fromQty - c, right: targetQty + c };
 }

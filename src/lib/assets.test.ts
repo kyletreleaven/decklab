@@ -709,6 +709,10 @@ describe("the lab's assets, for display", () => {
     await addMember(sqlOver(db), pool, m10);
     await moveLines(sqlOver(db), sqlOver(cards), { assetId: pool, bucket: m10 }, { assetId: pool, bucket: any }, 1);
     expect([...(await poolMembers(sqlOver(db), pool))]).toEqual([bucketKey(any)]);
+    // A free member's suggestion changed: the member moves, still free.
+    const suggested = { ...any, shownId: "bolt-2x2" };
+    await moveLines(sqlOver(db), sqlOver(cards), { assetId: pool, bucket: any }, { assetId: pool, bucket: suggested }, 1);
+    expect([...(await poolMembers(sqlOver(db), pool))]).toEqual([bucketKey(suggested)]);
   });
 
   it("makes a bucket a member of a list pool, and takes it out again", async () => {

@@ -66,3 +66,12 @@ describe("transfer from ∞", () => {
     expect(transfer(Infinity, 2, -5)).toEqual({ crossing: -2, left: Infinity, right: 0 });
   });
 });
+
+describe("transfer in a pool", () => {
+  it("a member is in or out: at most one crosses, none into one already in", () => {
+    expect(transfer(1, 0, undefined, 1)).toEqual({ crossing: 1, left: 0, right: 1 });
+    expect(transfer(Infinity, 0, Infinity, 1)).toEqual({ crossing: 1, left: Infinity, right: 1 });
+    expect(transfer(1, 1, 1, 1)).toEqual({ crossing: 0, left: 1, right: 1 });
+    expect(transfer(1, 1, -1, 1)).toEqual({ crossing: -1, left: 2, right: 0 });
+  });
+});
